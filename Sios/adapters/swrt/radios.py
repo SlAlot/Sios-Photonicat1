@@ -1,4 +1,4 @@
-"""Build both LAN APs from the protected base AP. Do not use STA credentials."""
+"""Build open factory LAN APs only. Never migrate credentials from the base image."""
 import re
 
 def field(row,key):
@@ -20,9 +20,9 @@ def wireless(text):
     assert len(devices)==2 and field(sta,'disabled')=='1'
     assert field(ap,'encryption')=='psk2' and 8<=len(field(ap,'key'))<=63
     assert field(ap,'disabled')=='0' and field(board,'country')==field(pci,'country')=='CN'
-    # On this device ath11k reports no-IR on 5 GHz. Use the SDIO AP for 5 GHz.
+    # The optional slot remains disabled until the first boot capability probe.
     def radio(v,band,channel,width):
-        for k,x in [('band',band),('channel',channel),('htmode',width),('disabled','0')]:
+        for k,x in [('band',band),('channel',channel),('htmode',width),('disabled','1' if v==pci else '0')]:
             v=set_field(v,k,x)
         return v.strip()
     def lan(v,suffix):
@@ -31,8 +31,11 @@ def wireless(text):
         new=new.replace(ap.splitlines()[0],f"config wifi-iface 'default_{name}'",1)
         ssid='Sios-Photonicat1'+suffix
         assert 1<=len(ssid.encode())<=32
+        new=set_field(new,'encryption','none')
+        new,count=re.subn(r'(?m)^[ \t]*option[ \t]+key[ \t]+[^\n]*\n?', '', new)
+        assert count==1 and field(new,'key') is None
         return set_field(new,'ssid',ssid).strip()
-    return '\n\n'.join([radio(board,'5g','36','VHT40'),radio(pci,'2g','auto','HE20'),lan(board,'-5G'),lan(pci,'-2.4G')])+'\n'
+    return '\n\n'.join([radio(board,'2g','auto','HT20'),radio(pci,'5g','36','HE80'),lan(board,'-2.4G'),lan(pci,'-5G')])+'\n'
 
 def remove_section(text,kind,name):
     pattern=rf"(?ms)^config {kind} '{name}'\n.*?(?=^config |\Z)"

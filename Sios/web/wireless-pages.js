@@ -31,7 +31,8 @@ function suggestedSsid(profiles, occupied = null) {
   return value;
 }
 
-export const isBandPage = route => integratedProfile() && /^wifi\/[256]g$/.test(route.base);
+const modernWireless = () => integratedProfile() || feature('swrt');
+export const isBandPage = route => modernWireless() && /^wifi\/[256]g$/.test(route.base);
 
 const allBands = ['2g','5g','6g'];
 const isBandGroupPage = route => integratedProfile() && ['wifi/bands','wifi/pairing'].includes(route.base);
@@ -236,7 +237,7 @@ function wifi(data,details,route) {
       };
       const readings=card(bandLabels[band] || '无线网络',summary(rows));
       const screen=settingsPage(readings,card(null,management));
-      screen.updateWireless=current=>patchReadings(readings.querySelector('.group'),el('div',{class:'group'},summary(current)));
+      screen.updateWireless=current=>patchReadings(readings.querySelector('.group'),el('div',{class:'group'},summary(current?.profiles ?? current)));
       return screen;
     }
     const list=current=>card('主网络',...current.map(row=>settingRow(
@@ -263,7 +264,7 @@ function wifi(data,details,route) {
     if (details.error || !Array.isArray(rows) || !rows.length) return errorPage('多频设置',details.error || '暂时无法读取主网络。');
     return bandGroupPage(details.data);
   }
-  if(route.base==='wifi/pairing'){
+  if(route.base==='wifi/pairing' || feature('swrt') && route.base==='wifi/bands'){
     if(details.error)return errorPage('双频合一',details.error);
     const editor=wifiUnify(data?.wifi_bands,rows),screen=settingsPage(editor);
     screen.updateWireless=(current,_manual,overview)=>editor.update(overview?.wifi_bands,current);
@@ -351,7 +352,7 @@ function wifi(data,details,route) {
       const states=new Set(profiles.map(profileState));
       const state = states.size === 1 ? profileState(profiles[0]) : '状态不同';
       const row = settingRow(bandLabels[band],'#wifi/'+band,'wifi',state,names.join('、'));
-      if (integratedProfile()) {
+      if (modernWireless()) {
         const symbol = row.querySelector('.setting-symbol');
         symbol.classList.add('wifi-band-icon');
         symbol.append(el('span',{class:'wifi-band-badge','aria-hidden':'true'},bandBadges[band]));
@@ -364,8 +365,12 @@ function wifi(data,details,route) {
   const networks=profileList(rows);
   const directory=settingsPage(networks,
     card(null,settingRow('扫码连接WiFi','#wifi/scan','qr-code','','查看主网络和访客网络入网二维码')),
-    integratedProfile() ? card('多频网络',settingRow('多频设置','#wifi/bands','wifi','','双频合一、三频合一与 MLO')) : null,card('访客接入',settingRow('访客网络','#wifi/guest','wifi','','单独的名称、密码与隔离策略')),
-    integratedProfile()?null:card('高级管理',settingRow('其他无线设置',luci+'admin/network/wireless','settings','LuCI')));
+    integratedProfile() ? card('多频网络',settingRow('多频设置','#wifi/bands','wifi','','双频合一、三频合一与 MLO')) : null,
+    feature('swrt') && writable('wifi') && data?.wifi_bands?.supported ?
+      card('多频网络',settingRow('双频合一','#wifi/pairing','wifi',
+        data.wifi_bands.known ? (data.wifi_bands.enabled?'已开启':'已关闭') : '未确认','2.4 GHz 与 5 GHz 共用名称和密码')) :
+    modernWireless()?null:card('高级管理',settingRow('其他无线设置',luci+'admin/network/wireless','settings','LuCI')),
+    card('访客接入',settingRow('访客网络','#wifi/guest','wifi','','单独的名称、密码与隔离策略')));
   directory.updateWireless=current=>patchReadings(networks,profileList(current));
   directory.classList.add('settings-directory','wireless-directory');return directory;
 }
@@ -510,7 +515,7 @@ function radioSettings(initial,profile,refreshBand) {
   let options = initial;
   let radio = options?.radios?.find(r=>r.id===device);
   let working = false;
-  const controls = radioControls(radio,()=>!working && options?.allowed===true && !profile.region_blocked && !profile.repeater_reserved, {
+  const controls = radioControls(radio,()=>!working && options?.allowed===true && (!feature('swrt') || writable('wifi_radio')) && !profile.region_blocked && !profile.repeater_reserved, {
     ehtOnly:()=>profile.mlo_enabled && profile.mlo_bands?.includes(profile.band)
   });
   const confirmRadio = button('应用信道设置',()=>{},{primary:true,submit:true});
@@ -538,7 +543,13 @@ function radioSettings(initial,profile,refreshBand) {
       try {
         if (await configure('wifi_radio',payload,options.revision,status)) {
           if (refreshBand) await refreshBand();
-          else group.update(await call('wifi_radios'));
+          else {
+            const fresh=await call('wifi_radios');
+            group.update(fresh);
+            const actual=fresh?.radios?.find(r=>r.id===payload.radio);
+            if (!actual || actual.mode!==payload.mode || controls.initial(actual).channel!==payload.channel)
+              status.textContent='信道设置回读与提交内容不一致，请刷新核对。';
+          }
         }
       } finally {working=false;controls.update(radio);availability();}
     });
@@ -841,14 +852,14 @@ function wifiUnify(mode, rows) {
 
 function wifiForm(row, peer, source, bandEditor) {
   const isShared = !!peer;
-  const chosen = (primary, other) => other?.section === bandEditor?.section ? other : primary;
+  const chosen = (primary, other) => bandEditor && other && other.section === bandEditor.section ? other : primary;
   const selected = chosen(row,peer);
   const cannotStart = profile => {
     if (!bandEditor || profile.band!=='6g' || profile.enabled) return false;
     const r=bandEditor.radio?.radios?.find(r=>r.id===profile.radio_id);
     return !r?.modes?.[r.mode]?.includes(r.channel==='0'?'auto':r.channel);
   };
-  const allowPower = profile => !cannotStart(profile) && typeof profile.profile_enabled === 'boolean' && (profile.radio_enabled === true || profile.radio_can_start) && !profile.region_blocked && !profile.repeater_reserved;
+  const allowPower = profile => (!feature('swrt') || writable('wifi_power')) && !cannotStart(profile) && typeof profile.profile_enabled === 'boolean' && (profile.radio_enabled === true || profile.radio_can_start) && !profile.region_blocked && !profile.repeater_reserved;
   const power = bandEditor ? select('enabled',{true:'启用',false:'停用'},String(selected.enabled===true)) : null;
   const read = () => bandEditor ? readBand(call) : call('wireless');
   const powerRow = power ? field('启用 Wi-Fi',power) : null;
@@ -986,13 +997,22 @@ function wifiForm(row, peer, source, bandEditor) {
       for(const v of visibility){submitted[v.name]=v.control.value==='true';v.control.disabled=true;}
       ssid.disabled=type.disabled=key.disabled=true;
       try {
-        if(await configure('wifi',submitted,row.config_revision||configRevision,status)) {
+        // The host adapter exposes power as its own revision-checked transaction.
+        const powerOnly=feature('swrt') && 'enabled' in submitted;
+        if(powerOnly && (submitted.ssid!==row.ssid || submitted.security!==row.security || submitted.key ||
+            visibility.some(v=>submitted[v.name] !== (v.name==='broadcast'?row:peer).broadcast))){
+          status.textContent='请分别应用 Wi-Fi 启停和网络设置。';
+          return;
+        }
+        const payload=powerOnly ? {section:submitted.power_section,enabled:submitted.enabled} : submitted;
+        const revision=powerOnly ? chosen(row,peer).config_revision : row.config_revision||configRevision;
+        if(await configure(powerOnly?'wifi_power':'wifi',payload,revision,status)) {
           const fresh=await reconnect(read,{waiting:()=>{status.textContent='等待重新读取无线状态；不会重复提交。';}});
           if(!fresh){status.textContent='配置已写入，运行状态暂不可用，请恢复连接后检查。';return;}
           const rows = bandEditor ? fresh.profiles : fresh;
           const next=rows.find(v=>v.section===row.section),other=peer?rows.find(v=>v.section===peer.section):null;
-          if (bandEditor) bandEditor.radio = data.radio;
-    const profile = chosen(next,other);
+          if (bandEditor) bandEditor.radio = fresh.radio;
+          const profile = chosen(next,other);
           if(!next||peer&&!other||!!next.paired!==!!row.paired||next.ssid!==submitted.ssid||next.security!==submitted.security||peer&&(other.ssid!==submitted.ssid||other.security!==submitted.security)||visibility.some(v=>(v.name==='broadcast'?next:other)?.broadcast!==submitted[v.name])
             || 'enabled' in submitted && profile.enabled !== submitted.enabled){
             unavailable=true;form.refreshAvailability();status.textContent='配置回读与提交内容不一致。请返回无线列表核对。';return;
@@ -1011,8 +1031,8 @@ function wifiForm(row, peer, source, bandEditor) {
     });
   });
   const summary=el('div',{class:'wireless-summary'},card('运行信息',runtime));
-  const content = bandEditor
-    ? el('div',{class:'stack wifi-band-settings'},card(null,form))
+  const content = bandEditor || feature('swrt')
+    ? el('div',{class:'stack wifi-band-settings'},card(null,form),bandEditor ? null : card('信道与带宽',runtime))
     : el('div',{class:'wireless-layout'},card('网络设置',form),summary);
   content.updateWireless = updateWireless;
   return content;

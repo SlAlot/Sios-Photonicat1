@@ -29,4 +29,5 @@ mkdir -p services-root/etc/modules.d
 printf '%s\n' wireguard sch_cake ifb sch_ingress cls_u32 cls_matchall act_mirred act_gact > services-root/etc/modules.d/55-sios-net
 chmod 755 services-root/usr/lib/ddns/*.sh
 cp "$k"/modules.builtin{,.modinfo} services-root/lib/modules/6.12.112/
-sha256sum kernel.img > photonicat-host.sha256
+grep -qx CPTCFG_ATH_REG_DYNAMIC_USER_REG_HINTS=y wifi/.config
+sha256sum kernel.img services-root/lib/modules/6.12.112/ath11k.ko > photonicat-host.sha256

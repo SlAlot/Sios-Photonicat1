@@ -122,6 +122,39 @@ config wifi-iface 'sta'
  option disabled '1'
 '''
 rows=wireless(fixture).split('config wifi-iface ')[1:]
-assert {field(row,'device'):field(row,'ssid') for row in rows}=={'a':'Sios-Photonicat1-5G','b':'Sios-Photonicat1-2.4G'}
-assert all(field(row,'key')=='test-only' and field(row,'encryption')=='psk2' for row in rows)
+assert {field(row,'device'):field(row,'ssid') for row in rows}=={'a':'Sios-Photonicat1-2.4G','b':'Sios-Photonicat1-5G'}
+assert field(fixture,'key')=='test-only' and field(fixture,'encryption')=='psk2'
+assert len(rows)==2 and all(field(row,'key') is None and field(row,'encryption')=='none' for row in rows)
+assert 'test-only' not in wireless(fixture)
 print('PASS default SSIDs, board/PCI mapping and AP security')
+
+# Run the same parser as the gateway without a real wireless device or writes.
+factory=(overlay.parent/'libexec/sios-wifi-factory').read_text()
+functions=factory.split('factory() {',1)[0]
+def radio_sh(cmd,data):
+    return subprocess.run(['sh','-ec',functions+'\n'+cmd],input=data,text=True,check=True,capture_output=True).stdout
+def sample(path,fmt,flags='',two=True):
+    iw='Supported interface modes:\n * AP\nBand 1:\n HT20/HT40\n'
+    if two: iw+=' * 2412.0 MHz [1] (20.0 dBm)\n'
+    if fmt:
+        iw+='Band 2:\n HT20/HT40\n VHT Capabilities (0x123):\n'
+        if fmt=='HE': iw+=' HE Iftypes: AP\n'
+        iw+=''.join(f' * {5000+5*n}.0 MHz [{n}] (20.0 dBm) {flags}\n' for n in (36,40,44,48))
+    return radio_sh('iw() { cat; }; probe phy7 '+path,iw)
+board=sample('bus/mmc_host/a','VHT')
+def choose(extra):
+    return radio_sh('plan bus/mmc_host/a',extra+board).splitlines()
+assert choose('')==['bus/mmc_host/a 2g HT20 auto']
+for bus in ('pcie','usb','bus/mmc_host/other'):
+    assert choose(sample(bus,'HE'))==['bus/mmc_host/a 2g HT20 auto',bus+' 5g HE80 36']
+assert choose(sample('pcie','VHT'))[-1]=='pcie 5g VHT80 36'
+for extra in (sample('pcie',None),sample('pcie','HE','(no IR)'),sample('pcie','HE','(disabled)')):
+    fallback=choose(extra)
+    assert fallback==['pcie 2g HT20 auto','bus/mmc_host/a 5g VHT80 36']
+    result=radio_sh('country=CN; render','\n'.join(fallback)+'\n')
+    assert "option ssid 'Sios-Photonicat1-2.4G'" in result and "option ssid 'Sios-Photonicat1-5G'" in result
+    assert 'option key' not in result and result.count("option encryption 'none'")==2
+assert choose(sample('usb','HE','(no 80MHz)'))[-1]=='usb 5g HE20 36'
+assert choose(sample('pcie','HE','(no IR)',False))==choose('')
+assert choose(sample('pcie','VHT')+sample('usb','HE'))[-1]=='usb 5g HE80 36'
+print('PASS factory AP detection, SDIO/PCIe/USB, HE/VHT, passive channels and absent cards')

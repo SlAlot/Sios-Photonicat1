@@ -73,6 +73,9 @@ edit('wifi_radio','let mut row = air6_radio(id, row, r, k);',
      'let mut row = air6_radio(id, row, r, k); if shared_region(id,db,status,k).is_some(){ row["regions"]=country_choices(id); }')
 edit('wifi_radio','if !crate::air6::firmware() { return row; }',
      'if !crate::air6::uses_mac80211() { return row; }')
+# Native SWRT radios expose the driver's per-standard channel matrix.
+edit('wifi_radio','if crate::air6::firmware() { air6_width(mode) }','if crate::air6::uses_mac80211() { air6_width(mode) }')
+edit('wifi_radio','if crate::air6::firmware() { &row["modes"][mode] }','if crate::air6::uses_mac80211() { &row["modes"][mode] }')
 edit('agent','/usr/libexec/rpcd/sios','/usr/libexec/sios-engine')
 edit('main','if air6::firmware() && air6::active() {\n            agent::run_chat_job();','{\n            agent::run_chat_job();')
 edit('main','if air6::firmware() && air6::active() {\n            if let Err(error) = agent::run()','{\n            if let Err(error) = agent::run()')

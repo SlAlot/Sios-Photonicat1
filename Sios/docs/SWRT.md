@@ -1,4 +1,4 @@
-# Sios 1.1.6 · 光影猫一代
+# Sios 1.1.7 · 光影猫一代
 
 适用于 Photonicat 1（ariaboard,photonicat，RK3568）与 SWRT 2.3。设备接入、前端和电池 API 见 [通用指南](DEVICE-PORT.md)。
 
@@ -6,7 +6,7 @@
 
 先备份配置和用户数据，准备同机型、同根文件系统的恢复镜像。拔掉外接 USB 设备，使用稳定电源和固定 LAN 口。检查 /proc/mounts。若 /rom 为 squashfs，选 squashfs 包。仅当根文件系统直接使用 ext4 时选 ext4 包。通过系统更新的本地上传功能选择原始 .img.gz，核对校验和，测试新默认值时不保留设置。验证不通过时停止，不绕过机型或文件系统检查。
 
-默认管理入口为局域网网关，LuCI 保留在 8080。进入后先设置管理员密码、无线密码，再核对 WAN 隔离。出厂热点为 Sios-Photonicat1-2.4G 与 Sios-Photonicat1-5G，双频合一默认名为 Sios-Photonicat1。升级保留配置可能继续使用旧名称、APN 或网络策略。回退整机时使用同文件系统的原版 SWRT 和对应版本的备份。
+默认管理入口为局域网网关，LuCI 保留在 8080。进入后先设置管理员密码、无线密码，再核对 WAN 隔离。出厂热点为 Sios-Photonicat1-2.4G 与 Sios-Photonicat1-5G，两个出厂热点均开放，无需密码即可连接。首次配置时请分别设置密码。双频合一默认名为 Sios-Photonicat1。升级保留配置可能继续使用旧名称、APN 或网络策略。回退整机时使用同文件系统的原版 SWRT 和对应版本的备份。
 
 ## 机型差异
 
@@ -76,7 +76,7 @@ bash tools/swrt-platform/build.sh "$SWRT_FIRMWARE" "$ARCHIVES" "$SWRT_PLATFORM"
 # 分别指定上表输入后执行。脚本不会覆盖旧输出
 export SWRT_FS=squashfs
 bash tools/build-swrt.sh
-(cd out && sha256sum -c "Sios-1.1.6-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
+(cd out && sha256sum -c "Sios-1.1.7-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
 ```
 
 用新镜像解出的根目录作为 ROOTFS，使用 qemu-aarch64-static、Node.js 和隔离网络命名空间检查驱动和脚本。聚合测试要求宿主机支持 iptables-nft。硬件验收须另外验证 USB 供电、重启、真实换卡、真实双线流量、Wi-Fi 与恢复入口。
@@ -88,3 +88,9 @@ python3 tools/check-swrt-recovery.py "$ROOTFS" "$(command -v qemu-aarch64-static
 node tools/check-swrt-carriers.cjs "$ROOTFS"
 bash tools/check-swrt-mwan.sh "$ROOTFS"
 ```
+
+### 光影猫无线首启与换卡
+
+首次刷入或恢复出厂后，等板载 SDIO 驱动加载完成，sios-wifi-factory 仅对和出厂模板逐字节相同、没有待提交修改的无线配置执行分配。按设备路径和实际 AP 信道选择，不根据 phy 编号或网卡型号猜测。板载优先 2.4 GHz，外置优先 5 GHz，默认采用可用的 80 MHz 或 20 MHz。仅外置 2.4 GHz 可用时，若板载允许 5 GHz，可互换职责。仅有板载时保留单个 2.4 GHz 热点。开机后新增的网卡不会自动创建开放热点。更换网卡时先备份配置，已有网络不会被自动迁移。
+
+保留配置升级会保留已有分配。验收时比对 iw dev、iw reg get、iw phy 的 AP 模式和各子信道、Sios wifi_radios 与 logread 中的 sios-wifi。HE160 需驱动支持且连续八个子信道可用，不强开 no IR 或禁用信道。构建平台时核对 wifi/.config 中的区域提示选项和 photonicat-host.sha256 内的 ath11k.ko。使用 tools/check-swrt-network.py 执行离线回归。恢复出厂将清除用户配置，切勿自动执行。

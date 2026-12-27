@@ -1,6 +1,6 @@
 # Sios · 光影猫一代
 
-[下载 Sios-1.1.6](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v1.1.6) · [SWRT 兼容升级](https://github.com/SlAlot/ImmortalWrt_Photonicat1/releases/tag/v2.4) · [历史固件](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v2.3)
+[下载 Sios-1.1.7](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v1.1.7) · [SWRT 兼容升级](https://github.com/SlAlot/ImmortalWrt_Photonicat1/releases/tag/v2.5) · [历史固件](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v2.3)
 
 适用于 **Photonicat 1（RK3568，ariaboard,photonicat）**。光影猫二代请勿刷入。
 
@@ -23,13 +23,13 @@ Sios 提供蜂窝信号与载波信息、网络拓扑、网络备份与聚合、
 
 | 挂载情况 | 固件文件 |
 | --- | --- |
-| `/rom` 或 `/` 为 squashfs | [Sios-1.1.6-Photonicat1-squashfs-sysupgrade.img.gz](https://github.com/SlAlot/Sios-Photonicat1/releases/download/v1.1.6/Sios-1.1.6-Photonicat1-squashfs-sysupgrade.img.gz) |
-| `/` 直接挂载 ext4，且没有 squashfs 的 `/rom` | [Sios-1.1.6-Photonicat1-ext4-sysupgrade.img.gz](https://github.com/SlAlot/Sios-Photonicat1/releases/download/v1.1.6/Sios-1.1.6-Photonicat1-ext4-sysupgrade.img.gz) |
+| `/rom` 或 `/` 为 squashfs | [Sios-1.1.7-Photonicat1-squashfs-sysupgrade.img.gz](https://github.com/SlAlot/Sios-Photonicat1/releases/download/v1.1.7/Sios-1.1.7-Photonicat1-squashfs-sysupgrade.img.gz) |
+| `/` 直接挂载 ext4，且没有 squashfs 的 `/rom` | [Sios-1.1.7-Photonicat1-ext4-sysupgrade.img.gz](https://github.com/SlAlot/Sios-Photonicat1/releases/download/v1.1.7/Sios-1.1.7-Photonicat1-ext4-sysupgrade.img.gz) |
 
-下载同一发布页的 [sha256sums](https://github.com/SlAlot/Sios-Photonicat1/releases/download/v1.1.6/sha256sums)。在下载目录打开 PowerShell，执行以下命令，将结果与清单中同名文件逐字核对。校验失败请重新下载。`platform-sources.tar` 和 GitHub 自动生成的源码压缩包仅供构建使用。
+下载同一发布页的 [sha256sums](https://github.com/SlAlot/Sios-Photonicat1/releases/download/v1.1.7/sha256sums)。在下载目录打开 PowerShell，执行以下命令，将结果与清单中同名文件逐字核对。校验失败请重新下载。`platform-sources.tar` 和 GitHub 自动生成的源码压缩包仅供构建使用。
 
 ~~~powershell
-Get-FileHash -Algorithm SHA256 .\Sios-1.1.6-Photonicat1-*-sysupgrade.img.gz
+Get-FileHash -Algorithm SHA256 .\Sios-1.1.7-Photonicat1-*-sysupgrade.img.gz
 ~~~
 
 <a id="usb-flash"></a>
@@ -46,7 +46,7 @@ Get-FileHash -Algorithm SHA256 .\Sios-1.1.6-Photonicat1-*-sysupgrade.img.gz
 <a id="swrt-ota"></a>
 ### SWRT 2.3 在线升级
 
-进入“系统 → SWRT 在线更新”，依次点击“检查更新”“下载配置备份”“下载并校验”。确认显示 **v2.4**，取消保留配置，再确认升级。该版本号供旧更新器识别，安装后系统显示 **Sios-1.1.6**。若代理源未刷新，可切换 GitHub 官方源重新检查，或使用下方网页上传方式。
+进入“系统 → SWRT 在线更新”，依次点击“检查更新”“下载配置备份”“下载并校验”。确认显示 **v2.5**，取消保留配置，再确认升级。该版本号供旧更新器识别，安装后系统显示 **Sios-1.1.7**。若代理源未刷新，可切换 GitHub 官方源重新检查，或使用下方网页上传方式。
 
 <a id="luci"></a>
 ### LuCI 网页升级
@@ -58,23 +58,25 @@ Get-FileHash -Algorithm SHA256 .\Sios-1.1.6-Photonicat1-*-sysupgrade.img.gz
 <a id="local"></a>
 ### Sios 本地升级
 
-这次调整保留 **1.1.6** 版本号。已安装同版本的设备不会收到更高版本提示。请重新下载最新文件，进入“系统 → 系统更新 → 更新选项 → 本地升级”，点击“选择文件”，选中 `.img.gz` 后点击“上传并校验”。核对 SHA256，再确认安装。完成后在“系统 → 光影猫管理 → 电池设置”检查“记录满电”是否位于“保存容量”左侧。
+已安装 Sios 1.1.6 的用户可在“系统 → 系统更新”检查 1.1.7。手动升级时，进入“更新选项 → 本地升级”，选择对应的原始 `.img.gz`，点击“上传并校验”，核对 SHA256 后确认安装。
+
+**升级前请备份。** 保留配置将沿用现有无线分配。如果要重新分配板载与外置网卡，请备份后不保留配置升级，这会清除原有设置。首次初始化优先使用板载 2.4 GHz 和外置 5 GHz。频宽由 AP 能力和可用信道决定，160 MHz 尚待实机验证。
 
 ### 首次登录与回退
 
 - 默认管理地址为 [Sios](http://192.168.17.1/)，[LuCI](http://192.168.17.1:8080/) 使用 8080 端口。电脑网卡设置为自动获取地址。首次进入后立即设置管理员密码与无线密码。
-- 默认无线名称为 `Sios-Photonicat1-2.4G` 和 `Sios-Photonicat1-5G`。插卡后检查 QModem 拨号状态，APN 默认自动获取。
+- 默认无线名称为 `Sios-Photonicat1-2.4G` 和 `Sios-Photonicat1-5G`。首次刷入或恢复出厂后，两个热点均免密开放。请在可信环境中为两个频段设置密码。保留配置升级会沿用已有无线配置。插卡后检查 QModem 拨号状态，APN 默认自动获取。
 - 如需回退，使用同机型的旧镜像按上面的 USB 恢复流程操作。仅在原系统上恢复与其版本匹配的配置备份。
 
 ## 从源码构建
 
 仓库根目录保留 [SWRT 基线](SWRT-2.3.md)，历史发布工作流已停用。新版本采用已发布且校验锁定的 v2.3 底包，重新打包内核、模块、服务和管理界面。Sios/engine 包含事务引擎，Sios/qmodem 提供拨号与扫描测试源码。无需访问私有仓库。Sios 原创部分遵守 [使用条款](Sios/NOTICE-SIOS.md)，第三方代码保留各自许可证。
 
-按 [平台依赖与验证](Sios/docs/SWRT.md) 准备 Linux 工具链、OpenWrt staging_dir（设置 STAGING_DIR）和 Rust 的 aarch64-unknown-linux-musl 目标。将 v1.1.6 附件 platform-sources.tar 解包到 ARCHIVES，在同一目录放入 [Linux 6.12.112](https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.112.tar.xz)。文件清单和 SHA256 见 Sios/tools/swrt-platform/SHA256SUMS。将 v2.3 对应的原始 img.gz 放到 Sios/out/swrt-base，保留原文件名。以下命令从仓库根目录执行，平台输出须为新路径。
+按 [平台依赖与验证](Sios/docs/SWRT.md) 准备 Linux 工具链、OpenWrt staging_dir（设置 STAGING_DIR）和 Rust 的 aarch64-unknown-linux-musl 目标。将 v1.1.7 附件 platform-sources.tar 解包到 ARCHIVES，在同一目录放入 [Linux 6.12.112](https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.112.tar.xz)。文件清单和 SHA256 见 Sios/tools/swrt-platform/SHA256SUMS。将 v2.3 对应的原始 img.gz 放到 Sios/out/swrt-base，保留原文件名。以下命令从仓库根目录执行，平台输出须为新路径。
 
 ~~~bash
 export SWRT_FIRMWARE="$PWD"
-export SWRT_PLATFORM="$HOME/pcat-host-116"
+export SWRT_PLATFORM="$HOME/pcat-host-117"
 cd Sios
 rustup target add aarch64-unknown-linux-musl
 for manifest in Cargo.toml companion/backend/Cargo.toml engine/Cargo.toml; do

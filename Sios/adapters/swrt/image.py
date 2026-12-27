@@ -22,10 +22,10 @@ def patch(root,out,engine):
         change('etc/hotplug.d/'+hook,qmodem.skip_external_events)
         run('sh','-n',out/'etc/hotplug.d'/hook)
     change('usr/libexec/swrt-upgrade',upgrade.adapt)
-    change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version='1.1.6',base_commit=json.loads(s)['commit']))+'\n')
+    change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version='1.1.7',base_commit=json.loads(s)['commit']))+'\n')
     change('www/luci-static/resources/view/system/swrt-upgrade.js',lambda s:s.replace('SlAlot/ImmortalWrt_Photonicat1','SlAlot/Sios-Photonicat1').replace('SWRT','Sios'))
-    change('www/luci-static/resources/view/status/include/10_system.js',lambda s:s.replace("(L.isObject(boardinfo.release)?boardinfo.release.description+' / ':'')+(luciversion||'')","'Sios-1.1.6'"))
-    change('etc/openwrt_release',lambda s:re.sub(r"(?m)^DISTRIB_DESCRIPTION=.*$", "DISTRIB_DESCRIPTION='Sios-1.1.6'",s))
+    change('www/luci-static/resources/view/status/include/10_system.js',lambda s:s.replace("(L.isObject(boardinfo.release)?boardinfo.release.description+' / ':'')+(luciversion||'')","'Sios-1.1.7'"))
+    change('etc/openwrt_release',lambda s:re.sub(r"(?m)^DISTRIB_DESCRIPTION=.*$", "DISTRIB_DESCRIPTION='Sios-1.1.7'",s))
     run('sh','-n',out/'usr/libexec/swrt-upgrade')
     f='usr/share/qmodem/modem_support.json'
     models=json.loads((root/f).read_text())
@@ -40,6 +40,16 @@ def patch(root,out,engine):
     change('www/luci-static/resources/view/wlmb-server/index-v1_1_6_release.js',qmodem.panel_js)
     from radios import wireless,remove_section
     change('etc/config/wireless',wireless)
+    # Gate automatic interface creation only while the factory seed is untouched.
+    seed=out/'usr/share/sios/wireless.factory'
+    seed.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(out/'etc/config/wireless',seed)
+    change('lib/wifi/mac80211.uc',lambda s:s.replace('let board = json(','''if (readfile("/etc/config/wireless") == readfile("/usr/share/sios/wireless.factory"))
+    exit(0);
+let board = json(''').replace("set ${si}.disabled='0'","set ${si}.disabled='1'"))
+    change('etc/init.d/reload-sdio-wifi',lambda s:s.replace('modprobe ath10k_sdio; sleep 5s; wifi config; wifi;', 'modprobe ath10k_sdio; sleep 5s; wifi config; /usr/libexec/sios-wifi-factory || logger -t sios-wifi "Factory probe failed, keeping current configuration"; wifi;'))
+    run('sh','-n',out/'usr/libexec/sios-wifi-factory')
+    run('sh','-n',out/'etc/init.d/reload-sdio-wifi')
     change('etc/config/qmodem',lambda s:qmodem.once(s,"config main 'main'","config main 'main'\n\toption enable_usb_scan '1'"))
     # Use the generic transaction engine's policy names. Keep the original
     # QModem hotplug ownership checks and every existing IPv4 tracker.
@@ -155,7 +165,7 @@ def assemble(args,tmp):
     out=tmp/'overlay'
     # Cached stage directories can predate the board provisioning scripts.
     overlay=Path(__file__).resolve().parent/'overlay'
-    for script in ('usr/libexec/sios-rm550-init','usr/libexec/sios-rm550-raw'):
+    for script in ('usr/libexec/sios-rm550-init','usr/libexec/sios-rm550-raw','usr/libexec/sios-wifi-factory'):
         if (args.stage/script).read_bytes()!=(overlay/script).read_bytes():
             raise ValueError('Outdated SWRT stage, rerun tools/stage.py for '+script)
     shutil.copytree(args.stage,out,symlinks=True)

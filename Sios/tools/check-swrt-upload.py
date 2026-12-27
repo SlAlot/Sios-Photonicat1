@@ -18,7 +18,7 @@ echo '{"valid":true,"allow_backup":false}'""")
 echo validate >> "$SWRT_UPGRADE_ROOT/checks"
 [ "$REFUSE" != 1 ]''')
     (d/'tmp/sysinfo/board_name').write_text('ariaboard,photonicat')
-    (d/'etc/swrt-release.json').write_text(json.dumps(dict(board='ariaboard,photonicat',repository='SlAlot/Sios-Photonicat1',version='1.1.6')))
+    (d/'etc/swrt-release.json').write_text(json.dumps(dict(board='ariaboard,photonicat',repository='SlAlot/Sios-Photonicat1',version='1.1.7')))
     fs='squashfs' if 'squashfs' in firmware.name else 'ext4'
     def set_fs(kind):
         mount='/rom' if kind=='squashfs' else '/'

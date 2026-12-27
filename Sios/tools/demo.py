@@ -64,7 +64,7 @@ class Device:
         if not isinstance(body,dict):
             return error('invalid_input','配置必须是对象。')
         dest={'ipv6_lan':'ipv6','ipv6_wan':'ipv6','wan':'wired','timezone':'system_time',
-              'dhcp_lease':'lan','modem_profile':'cellular','port':'wired'}.get(kind,kind)
+              'dhcp_lease':'lan','modem_profile':'cellular','port':'wired','wifi_radio':'wifi_radios'}.get(kind,kind)
         target=self.data.get(dest,{})
         if target.get('revision') and a.get('revision')!=target['revision']:
             return error('conflict','配置已更新，请重新读取。')
@@ -76,12 +76,18 @@ class Device:
             for group in (target['profiles'],self.data['wireless'],self.data['overview']['lan']['wireless']):
                 for row in group:
                     if body.get('section') in (row.get('section'),'main'+row['band']):
-                        row.update(active=body['enabled'],profile_enabled=body['enabled'])
+                        row.update(enabled=body['enabled'],active=body['enabled'],profile_enabled=body['enabled'])
+        elif kind=='wifi_radio' and 'mode' in body:
+            radio=next(r for r in target['radios'] if r['id']==body['radio'])
+            if body['channel'] not in radio['modes'].get(body['mode'],[]):
+                return error('invalid_input','信道不可用')
+            radio.update(mode=body['mode'],channel=body['channel'])
         elif kind=='wifi':
-            for item in body.get('profiles',[]):
+            for item in body.get('profiles',[body]):
                 for row in self.data['wireless']:
                     if row.get('section')==item.get('section') and item.get('ssid'):
                         row['ssid']=item['ssid']
+                        row['security']=item.get('security',row.get('security'))
         elif kind=='timezone':
             target['name']=safe['zone']
         else:

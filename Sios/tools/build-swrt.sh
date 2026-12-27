@@ -6,6 +6,7 @@ root=$PWD
 export PYTHONDONTWRITEBYTECODE=1
 platform=$(realpath "${SWRT_PLATFORM:?Build tools/swrt-platform/build.sh first}")
 test -s "$platform/kernel.img"
+grep -q "  services-root/lib/modules/6.12.112/ath11k.ko$" "$platform/photonicat-host.sha256" || { echo "Rebuild SWRT_PLATFORM with wireless region support"; exit 1; }
 (cd "$platform" && sha256sum -c photonicat-host.sha256)
 # Reject cached FITs built before the board model update.
 python3 - "$platform/kernel.img" <<'PYFIT'
@@ -24,7 +25,7 @@ fs=${SWRT_FS:-ext4}
 [[ $fs == ext4 || $fs == squashfs ]] || exit 1
 cm_src=${QMODEM_CM_SRC:-$root/qmodem/quectel_CM_5G_M/src}
 base="$root/out/swrt-base/immortalwrt-photonicat-1-$fs-sysupgrade-2.3.img.gz"
-out="$root/out/${1:-Sios-1.1.6-Photonicat1-$fs-sysupgrade.img.gz}"
+out="$root/out/${1:-Sios-1.1.7-Photonicat1-$fs-sysupgrade.img.gz}"
 [[ "$out" == *.img.gz && ! -e "$out" && ! -e "$out.sha256" ]] || { echo 'Choose a new .img.gz name' >&2; exit 1; }
 [[ -x "$fwtool" && -f "$engine/src/main.rs" && -f "$base" ]] || { echo 'Check firmware, fwtool and engine paths in docs/SWRT.md' >&2; exit 1; }
 for bin in "$STAGING_DIR"/toolchain-*/bin; do

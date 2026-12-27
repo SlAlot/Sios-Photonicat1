@@ -14,10 +14,12 @@ for p in include/linux/{ssb,bcma,cordic.h,crc8.h,eeprom_93cx6.h,wl12xx.h,mhi.h} 
 cp -a src/package/kernel/gpio-button-hotplug/src gpio
 echo 'compat-wireless-6.18.55-2' >wifi/compat_version
 for f in CFG80211 MAC80211 ATH_COMMON ATH10K ATH10K_PCI ATH10K_SDIO ATH11K ATH11K_PCI QCOM_QMI_HELPERS; do echo "CPTCFG_$f=m";done >wifi/.config
-for f in WLAN ATH_CARDS WLAN_VENDOR_ATH WL_MEDIATEK MAC80211_MESH MAC80211_LEDS MAC80211_DEBUGFS CFG80211_DEBUGFS ATH10K_DEBUGFS ATH11K_DEBUGFS ATH10K_DFS_CERTIFIED ATH_USER_REGD ATH_REG_DYNAMIC_USER_REG_HINTS ATH10K_LEDS ATH10K_THERMAL;do echo "CPTCFG_$f=y";done >>wifi/.config
+for f in WLAN ATH_CARDS WLAN_VENDOR_ATH WL_MEDIATEK MAC80211_MESH MAC80211_LEDS MAC80211_DEBUGFS CFG80211_DEBUGFS ATH10K_DEBUGFS ATH11K_DEBUGFS CFG80211_CERTIFICATION_ONUS ATH_USER_REGD ATH_REG_DYNAMIC_USER_REG_HINTS ATH10K_LEDS ATH10K_THERMAL;do echo "CPTCFG_$f=y";done >>wifi/.config
 fi
 opt=(-C "$BP" KLIB_BUILD="$K" KLIB="$PWD/unused" KERNEL_SUBLEVEL=12 MODPROBE=true KBUILD_LDFLAGS_MODULE_PREREQ= EXTRA_CFLAGS="-I$BP/include")
 make "${opt[@]}" olddefconfig
+for f in CFG80211_CERTIFICATION_ONUS ATH_REG_DYNAMIC_USER_REG_HINTS; do grep -qx "CPTCFG_$f=y" wifi/.config || { echo "Missing $f after olddefconfig"; exit 1; }; done
+! grep -qx CPTCFG_ATH_REG_DYNAMIC_USER_CERT_TESTING=y wifi/.config || exit 1
 test -f "$K/Module.symvers"
 make -j9 "${opt[@]}" modules
 mkdir -p headers
