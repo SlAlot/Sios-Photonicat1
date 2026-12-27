@@ -1,0 +1,24 @@
+#!/bin/sh
+# Called once per discovered slot. Never change an operator's explicit dial
+# switch after initial provisioning, nor other modem models or SIM profiles.
+. /usr/share/qmodem/instance.sh
+qmodem_valid_instance "$1" || exit 1
+get() { uci -q get "qmodem.$1.$2"; }
+[ "$(get "$1" name | tr A-Z a-z)" = rm550v-gl ] || exit 0
+[ "$(get "$1" sios_provisioned)" != 1 ] || exit 0
+qmodem_config_lock || exit 1
+[ "$(get "$1" name | tr A-Z a-z)" = rm550v-gl ] || exit 1
+[ "$(get "$1" sios_provisioned)" != 1 ] || exit 0
+[ "$(get "$1" state)" = enabled ] && [ "$(get main enable_dial)" = 1 ] || exit 0
+[ -z "$(uci changes qmodem)" ] || exit 1
+set -e
+uci set "qmodem.$1.enable_dial=1"
+uci set "qmodem.$1.pdp_type=ipv4v6"
+# Leave APN selection to the modem. Preserve existing per-SIM overrides.
+if [ -z "$(get "$1" apn)" ] && [ -z "$(get "$1" apn2)" ]; then
+    uci set "qmodem.$1.force_set_apn=0"
+fi
+uci set "qmodem.$1.sios_provisioned=1"
+uci commit qmodem
+[ "$(get "$1" enable_dial)" = 1 ] && [ "$(get "$1" pdp_type)" = ipv4v6 ] &&
+    [ "$(get "$1" sios_provisioned)" = 1 ]

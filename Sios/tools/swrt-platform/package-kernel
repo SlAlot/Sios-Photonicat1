@@ -1,0 +1,32 @@
+set -euo pipefail
+source kenv
+k=linux-6.12.112
+test "$(cat $k/include/config/kernel.release)" = 6.12.112
+dtb=$k/arch/arm64/boot/dts/rockchip/rk3568-photonicat.dtb
+echo "f058b4bdbc4b9000992b3c29e95f9194363549de801ee1ca71719b63155b7493  $dtb" | sha256sum -c -
+lzma e "$k/arch/arm64/boot/Image" new.lzma -lc1 -lp2 -pb2
+src/scripts/mkits.sh -D ariaboard_photonicat -o kernel.its -k new.lzma -d "$dtb" -C lzma -A arm64 -a 0x03000000 -e 0x03000000 -c config-1 -v 6.12.112 -l '-'
+mkimage -f kernel.its kernel.img
+python3 - <<'PY'
+import os, subprocess as sp,pathlib
+from pathlib import Path
+out=Path("services-root/lib/modules/6.12.112");out.mkdir(parents=True,exist_ok=True)
+modules={}
+for tree in ['linux-6.12.112','wifi','mt76','fullconenat-nft','gpio']:
+ for path in Path(tree).rglob('*.ko'):
+    assert path.name not in modules,path.name
+    modules[path.name]=path
+for name,path in modules.items():
+ sp.run([os.environ['CROSS_COMPILE']+'strip','--strip-debug','-o',out/name,path],check=True)
+ assert sp.check_output(['modinfo','-F','vermagic',out/name],text=True).strip()=='6.12.112 SMP mod_unload aarch64'
+names={name[:-3].replace('-','_') for name in modules}
+for path in out.glob('*.ko'):
+ for dep in sp.check_output(['modinfo','-F','depends',path],text=True).strip().split(','):
+    assert not dep or dep.replace('-','_') in names,(path,dep)
+print('Checked modules',len(names))
+PY
+mkdir -p services-root/etc/modules.d
+printf '%s\n' wireguard sch_cake ifb sch_ingress cls_u32 cls_matchall act_mirred act_gact > services-root/etc/modules.d/55-sios-net
+chmod 755 services-root/usr/lib/ddns/*.sh
+cp "$k"/modules.builtin{,.modinfo} services-root/lib/modules/6.12.112/
+sha256sum kernel.img > photonicat-host.sha256

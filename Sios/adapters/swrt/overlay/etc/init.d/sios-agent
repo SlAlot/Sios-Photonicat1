@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+START=99
+USE_PROCD=1
+start_service() {
+    mkdir -p /etc/sios-ai
+    chmod 700 /etc/sios-ai
+    procd_open_instance
+    procd_set_param command /usr/libexec/sios-engine drive-air6-agent
+    procd_set_param respawn 3600 10 5
+    procd_close_instance
+}

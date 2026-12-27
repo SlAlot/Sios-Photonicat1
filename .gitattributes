@@ -6,3 +6,5 @@ tests/fixtures/docker/* whitespace=-blank-at-eol,-blank-at-eof
 *.img binary
 *.gz binary
 *.ipk binary
+
+Sios/** -text

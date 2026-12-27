@@ -1,0 +1,49 @@
+.glyph-pcat-power {mask-image:url(./icons/pcat-power.svg)}
+.glyph-pcat-schedule {mask-image:url(./icons/pcat-schedule.svg)}
+.glyph-pcat-calibrate {mask-image:url(./icons/pcat-calibrate.svg)}
+.glyph-pcat-swap {mask-image:url(./icons/pcat-swap.svg)}
+.glyph-pcat-charge {mask-image:url(./icons/pcat-charge.svg)}
+.setting-symbol[data-glyph="pcat-power"] {background:#269957}
+.power-heading {display:inline-flex;align-items:center;gap:7px;vertical-align:middle}
+.power-heading .icon {width:18px;height:18px}
+.settings-page .card:has(.power-heading) > .group {--setting-group-inset:20px}
+.settings-page .card:has(.power-heading) > .group > .form-buttons {padding:16px 0;justify-content:flex-end}
+.pcat-time:not([hidden]) {display:grid;gap:12px}
+.pcat-time input {min-width:0}
+
+/* Keep the battery footprint fixed when external power changes. */
+.pcat-cell:not([hidden]) {
+  --charge: light-dark(#171719,#fafafa);
+  --track: light-dark(#686870,#aaaab0);
+  --digits: light-dark(white,#101012);
+  display:grid; grid-template-columns:33px 4px; align-items:center; justify-content:center;
+  flex:0 0 44px; width:44px; height:44px; border-radius:12px;
+  text-decoration:none; color:inherit;
+}
+.pcat-cell[data-state=plug] {--charge:#35d66d;--track:#78af8a;--digits:#062410}
+.pcat-cell[data-state=low] {--charge:#ff453a;--track:light-dark(#ffe1df,#562723);--digits:light-dark(#45100c,#fff)}
+.cell-body {
+  position:relative; display:grid; place-items:center; height:16px;
+  background:var(--track); border-radius:5px; overflow:hidden;
+}
+.cell-fill {
+  position:absolute; inset:0; background:var(--charge);
+  clip-path:inset(0 calc(100% - var(--level)) 0 0 round 0 2px 2px 0);
+}
+.cell-number {
+  position:relative; color:var(--digits); font-size:12px; line-height:16px;
+  font-weight:750; letter-spacing:-.35px; font-variant-numeric:tabular-nums;
+}
+.cell-tip {width:2.5px;height:6px;margin-left:1px;border-radius:0 100% 100% 0;background:var(--track)}
+.cell-plug {display:none}
+.pcat-cell[data-state=plug] .cell-body {grid-template-columns:auto 7px;justify-content:center;gap:1px}
+.pcat-cell[data-state=plug] .cell-number {font-size:11px;letter-spacing:-.45px}
+.pcat-cell[data-state=plug] .cell-tip {background:var(--charge)}
+.pcat-cell[data-state=plug] .cell-plug {
+  display:block; position:relative; width:7px; height:12px; background:var(--digits);
+  clip-path:polygon(66% 0,76% 0,60% 40%,100% 40%,33% 100%,24% 100%,40% 57%,0 57%);
+}
+.pcat-cell:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+@media(prefers-reduced-motion:no-preference){
+  .cell-fill {transition:clip-path .28s ease-out}
+}

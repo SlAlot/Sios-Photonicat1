@@ -1,0 +1,58 @@
+#!/bin/sh
+# Only the image-owned listener pair is managed. Preserve LuCI CGI and Lua.
+set -eu
+exec 9>/var/lock/sios-listeners.lock
+flock -n 9 || exit 1
+[ "$(uci -q get uhttpd.sios.home)" = /www-sios ] || exit 1
+[ -z "$(uci changes uhttpd)" ] || exit 1
+addr=$(ubus call network.interface.lan status | jsonfilter -e '@["ipv4-address"][0].address')
+case "$addr" in ''|0.*|127.*|*[!0-9.]*) exit 1;; esac
+case "$(uci -q get network.lan.proto)" in
+    static) [ "$(uci get network.lan.ipaddr | cut -d/ -f1)" = "$addr" ] || exit 1;;
+    dhcp)
+        [ "$(uci -q get network.sios_ap_restore)" = sios_ap ] || exit 1
+        [ "$(uci -q get swrt_uplink.main.port_mode)" = lan ] || exit 1
+        [ "$(uci -q get network.lan.device)" = br-lan ] || exit 1
+        ubus call network.interface.lan status | jq -e --arg ip "$addr" '
+          .up == true and .l3_device == "br-lan" and .["ipv4-address"][0].address == $ip and
+          ($ip|split(".")|map(tonumber)|length==4 and all(.>=0 and .<=255) and
+          (.[0]==10 or (.[0]==192 and .[1]==168) or (.[0]==172 and .[1]>=16 and .[1]<=31)))' >/dev/null || exit 1;;
+    *) exit 1;;
+esac
+luci="$addr:8080"
+home="$addr:80"
+check() {
+    # The LuCI dispatcher sets HTTP 403 when rendering its login form.
+    headers=$(curl --noproxy '*' -sS --max-time 8 -D - "http://$luci/cgi-bin/luci/" -o /dev/null) || return 1
+    case "$(printf '%s\n' "$headers" | head -n 1 | cut -d' ' -f2)" in
+        200) return 0;;
+        301|302|303|307|308) printf '%s\n' "$headers" | grep -iq '^location: */cgi-bin/luci/';;
+        403) printf '%s\n' "$headers" | grep -iq '^x-luci-login-required: *yes[[:space:]]*$';;
+        *) return 1;;
+    esac
+}
+restart() {
+    uci commit uhttpd
+    /etc/init.d/uhttpd restart
+    sleep 2
+}
+if [ "$(uci -q get uhttpd.main.listen_http)" != "$luci" ]; then
+    uci -q delete uhttpd.main.listen_http || :
+    uci add_list "uhttpd.main.listen_http=$luci"
+    uci -q delete uhttpd.sios.listen_http || :
+    uci set uhttpd.sios.enabled=0
+    restart
+fi
+check || exit 1
+if [ "$(uci -q get uhttpd.sios.listen_http)" != "$home" ] || [ "$(uci -q get uhttpd.sios.enabled)" != 1 ]; then
+    uci -q delete uhttpd.sios.listen_http || :
+    uci add_list "uhttpd.sios.listen_http=$home"
+    uci set uhttpd.sios.enabled=1
+    restart
+    if ! check || ! curl --noproxy '*' -fsS --max-time 4 "http://$home/" | grep -q sios-methods; then
+        uci -q delete uhttpd.sios.listen_http || :
+        uci set uhttpd.sios.enabled=0
+        restart
+        exit 1
+    fi
+fi

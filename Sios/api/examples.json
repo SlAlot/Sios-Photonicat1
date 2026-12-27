@@ -1,0 +1,871 @@
+{
+  "admin_change": [
+    {
+      "action": "password",
+      "current": "<current>",
+      "value": "<new>"
+    },
+    {
+      "changed": true
+    }
+  ],
+  "admin_info": [
+    {},
+    {
+      "password_state": "set",
+      "username": "root"
+    }
+  ],
+  "agent_action": [
+    {
+      "action": "chat_start",
+      "prompt": "Hello"
+    },
+    {
+      "id": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "agent_status": [
+    {},
+    {
+      "configured": false,
+      "enabled": false
+    }
+  ],
+  "aggregation": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "backup_info": [
+    {},
+    {
+      "supported": true,
+      "allowed": false,
+      "can_restore": false
+    }
+  ],
+  "capabilities": [
+    {},
+    {
+      "api": 1,
+      "bands": [
+        "5g"
+      ],
+      "features": [],
+      "kinds": [],
+      "methods": [
+        "capabilities",
+        "overview",
+        "logout",
+        "wireless"
+      ]
+    }
+  ],
+  "cellular": [
+    {
+      "modem": "slot0"
+    },
+    {
+      "capabilities": {
+        "sms": false
+      },
+      "modem": "slot0",
+      "radio": {
+        "serving": []
+      }
+    }
+  ],
+  "cellular_quota_save": [
+    {
+      "reset_day": "1",
+      "reset_minute": "1"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "client_access": [
+    {},
+    {
+      "entries": [],
+      "revision": "r1"
+    }
+  ],
+  "client_alias_set": [
+    {
+      "alias": "Desk",
+      "mac": "02:00:00:00:00:01"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "client_platform_set": [
+    {
+      "mac": "02:00:00:00:00:01",
+      "platform": "linux"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "config_status": [
+    {
+      "id": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "id": "0123456789abcdef0123456789abcdef",
+      "state": "applied"
+    }
+  ],
+  "config_submit": [
+    {
+      "id": "0123456789abcdef0123456789abcdef",
+      "kind": "wan",
+      "payload": "{\"protocol\":\"dhcp\"}",
+      "revision": "r1"
+    },
+    {
+      "id": "0123456789abcdef0123456789abcdef",
+      "state": "applying"
+    }
+  ],
+  "ddns": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true,
+      "interfaces": [
+        "wan"
+      ],
+      "interface": "wan",
+      "configured": false
+    }
+  ],
+  "device_identity": [
+    {},
+    {
+      "hostname": "router",
+      "kernel": "6.x",
+      "model": "OpenWrt"
+    }
+  ],
+  "diagnostic_run": [
+    {
+      "id": "ipv4"
+    },
+    {
+      "loss_pct": 0,
+      "outcome": "passed",
+      "passed": true,
+      "rtt_ms": 17
+    }
+  ],
+  "diagnostics": [
+    {},
+    {
+      "ipv4": true,
+      "allowed": true
+    }
+  ],
+  "dns": [
+    {},
+    {
+      "revision": "r1",
+      "servers": [],
+      "supported": true,
+      "mode": "automatic"
+    }
+  ],
+  "firewall": [
+    {},
+    {
+      "revision": "r1",
+      "rules": []
+    }
+  ],
+  "flow_acceleration": [
+    {},
+    {
+      "mode": "off",
+      "supported": true
+    }
+  ],
+  "guest": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "hardware_save": [
+    {
+      "payload": "{\"dark\":true}",
+      "section": "lights"
+    },
+    {
+      "usb_mode": "storage",
+      "ok": true,
+      "front": "lights",
+      "wps": "wps",
+      "reset_seconds": 5,
+      "dark": true,
+      "lamps": {
+        "power": true
+      },
+      "usb_policy": "backup",
+      "usb_output": true,
+      "usb_profile": "ncm"
+    }
+  ],
+  "hardware_status": [
+    {},
+    {
+      "usb_mode": "storage",
+      "ok": true,
+      "front": "lights",
+      "wps": "wps",
+      "reset_seconds": 5,
+      "dark": false,
+      "lamps": {
+        "power": true
+      },
+      "usb_policy": "backup",
+      "usb_output": true,
+      "usb_profile": "ncm"
+    }
+  ],
+  "hnat_qos": [
+    {},
+    {
+      "available": true,
+      "enabled": false
+    }
+  ],
+  "hnat_qos_save": [
+    {
+      "expected": "on",
+      "mode": "off"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "iptv": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "ipv6": [
+    {},
+    {
+      "lan": {
+        "mode": "slaac"
+      },
+      "revision": "r1",
+      "wan": {
+        "request": "auto"
+      }
+    }
+  ],
+  "lan": [
+    {
+      "device_names": "1"
+    },
+    {
+      "devices": [],
+      "leases": [],
+      "revision": "r1"
+    }
+  ],
+  "lan_vlan": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "logout": [
+    {},
+    {}
+  ],
+  "mobile_network_save": [
+    {
+      "action": "profile",
+      "apn": "",
+      "automatic": true,
+      "iptype": "ipv4v6"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "mobile_network_status": [
+    {},
+    {
+      "connected": true,
+      "currentApn": "example"
+    }
+  ],
+  "modem_action": [
+    {
+      "action": "<provider-action>",
+      "section": "slot0"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "modem_at": [
+    {
+      "command": "AT",
+      "section": "slot0"
+    },
+    {
+      "response": "OK"
+    }
+  ],
+  "modem_flash_action": [
+    {
+      "action": "<provider-action>",
+      "stage": "<stage-id>"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "modem_flash_status": [
+    {},
+    {
+      "supported": false
+    }
+  ],
+  "modem_profile": [
+    {
+      "apn": "example",
+      "pdp": "ipv4v6",
+      "revision": "rev",
+      "section": "slot0"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "modems": [
+    {},
+    [
+      {
+        "name": "Modem",
+        "section": "slot0"
+      }
+    ]
+  ],
+  "multicast": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "multiwan": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "network_mode": [
+    {},
+    {
+      "mode": "router"
+    }
+  ],
+  "notifications_action": [
+    {
+      "action": "<action>",
+      "id": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "notifications_status": [
+    {},
+    {
+      "items": []
+    }
+  ],
+  "ota": [
+    {
+      "action": "check"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "ota_status": [
+    {},
+    {
+      "current": "1.1.5",
+      "state": {
+        "phase": "current"
+      }
+    }
+  ],
+  "overview": [
+    {},
+    {
+      "board": {
+        "model": "OpenWrt"
+      },
+      "lan": {
+        "wireless": []
+      },
+      "system": {
+        "memory": {
+          "usedPercent": 40
+        },
+        "uptime": 42
+      },
+      "version": "1.1.5",
+      "setup_step": 0
+    }
+  ],
+  "packages_action": [
+    {
+      "action": "<action>",
+      "package": "<package>"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "packages_list": [
+    {
+      "page": "1"
+    },
+    {
+      "items": []
+    }
+  ],
+  "packages_status": [
+    {},
+    {
+      "state": "idle"
+    }
+  ],
+  "panel_control": [
+    {
+      "method": "lock_prepare",
+      "payload": "{\"modem\":\"slot0\",\"operation\":{\"type\":\"unlock\"}}"
+    },
+    {
+      "job": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "panel_read": [
+    {
+      "method": "lock_status",
+      "modem": "slot0"
+    },
+    {
+      "job": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "plugin_service": [
+    {
+      "action": "<action>",
+      "package": "<package>",
+      "service": "<service>"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "plugins_list": [
+    {
+      "menus": "0"
+    },
+    {
+      "items": []
+    }
+  ],
+  "port_set": [
+    {
+      "mode": "lan"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "reboot_schedule": [
+    {},
+    {
+      "enabled": false,
+      "time": "03:00",
+      "days": "1234567"
+    }
+  ],
+  "reboot_schedule_save": [
+    {
+      "days": "1",
+      "enabled": false,
+      "time": "03:00"
+    },
+    {
+      "days": "1",
+      "enabled": false,
+      "time": "03:00"
+    }
+  ],
+  "repeater": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "repeater_scan": [
+    {
+      "radio": "radio0"
+    },
+    {
+      "networks": []
+    }
+  ],
+  "service_power": [
+    {
+      "action": "<action>",
+      "service": "<service>"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "settings_backup_export": [
+    {},
+    {
+      "download": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "settings_backup_inspect": [
+    {
+      "upload": "0123456789abcdef0123456789abcdef"
+    },
+    {
+      "compatible": true
+    }
+  ],
+  "settings_backup_upload": [
+    {
+      "action": "append",
+      "chunk": "<chunk>",
+      "offset": "0"
+    },
+    {
+      "upload": "0123456789abcdef0123456789abcdef"
+    }
+  ],
+  "setup_progress": [
+    {
+      "expected": "1",
+      "step": "2"
+    },
+    {
+      "step": 2
+    }
+  ],
+  "setup_status": [
+    {},
+    {
+      "step": 0
+    }
+  ],
+  "signaling_clear": [
+    {},
+    {
+      "count": 0
+    }
+  ],
+  "signaling_packets": [
+    {
+      "generation": "example",
+      "limit": "50",
+      "offset": "0"
+    },
+    {
+      "generation": "example",
+      "more": false,
+      "packets": [
+        {
+          "details": {},
+          "direction": "DL",
+          "protocol": "Example",
+          "summary": "Example event",
+          "time": "12:00:00"
+        }
+      ]
+    }
+  ],
+  "signaling_renegotiate": [
+    {},
+    {
+      "accepted": true
+    }
+  ],
+  "signaling_start": [
+    {
+      "duration": "60",
+      "filter": "standard"
+    },
+    {
+      "active": true
+    }
+  ],
+  "signaling_status": [
+    {},
+    {
+      "active": false,
+      "count": 0,
+      "generation": "example"
+    }
+  ],
+  "signaling_stop": [
+    {},
+    {
+      "active": false
+    }
+  ],
+  "sms_delete": [
+    {
+      "section": "slot0",
+      "ids": "demo1,demo2"
+    },
+    {
+      "failed": []
+    }
+  ],
+  "sms_forward_configure": [
+    {
+      "enabled": false,
+      "interval": "10"
+    },
+    {
+      "enabled": false,
+      "interval": 10,
+      "tokenSet": false
+    }
+  ],
+  "sms_forward_settings": [
+    {},
+    {
+      "enabled": false,
+      "interval": 10,
+      "tokenSet": false
+    }
+  ],
+  "sms_list": [
+    {
+      "refresh": false,
+      "section": "slot0"
+    },
+    {
+      "loaded": true,
+      "messages": [],
+      "smsRevision": "r1",
+      "storageFull": false
+    }
+  ],
+  "sms_send": [
+    {
+      "content": "test",
+      "recipient": "<recipient>",
+      "section": "slot0"
+    },
+    {
+      "id": "demo2"
+    }
+  ],
+  "sqm": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "system_log": [
+    {},
+    {
+      "allowed": true,
+      "entries": [],
+      "limit": 100
+    }
+  ],
+  "system_reboot": [
+    {},
+    {
+      "ok": true
+    }
+  ],
+  "system_time": [
+    {},
+    {
+      "localtime": 1700000000,
+      "uptime": 42,
+      "name": "UTC",
+      "revision": "r1"
+    }
+  ],
+  "upnp": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "usb_output": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "usb_tether": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "wan_save": [
+    {
+      "protocol": "dhcp",
+      "revision": "rev"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "wifi_power": [
+    {},
+    {
+      "profiles": [
+        {
+          "active": true,
+          "band": "5g",
+          "editable": false,
+          "section": "main",
+          "security": "sae",
+          "ssid": "Home",
+          "profile_enabled": true,
+          "radio_enabled": true,
+          "config_revision": "r1"
+        }
+      ],
+      "revision": "r1",
+      "allowed": true
+    }
+  ],
+  "wifi_radios": [
+    {},
+    {
+      "radios": [],
+      "revision": "r1"
+    }
+  ],
+  "wifi_save": [
+    {
+      "key": "<password>",
+      "revision": "rev",
+      "section": "main",
+      "security": "sae",
+      "ssid": "Example"
+    },
+    {
+      "ok": true
+    }
+  ],
+  "wifi_share": [
+    {
+      "revision": "r1",
+      "section": "main"
+    },
+    {
+      "ssid": "Demo only",
+      "rows": [
+        "111111100111101111111",
+        "100000100101001000001",
+        "101110100100001011101",
+        "101110101111001011101",
+        "101110101010101011101",
+        "100000100010101000001",
+        "111111101010101111111",
+        "000000000111100000000",
+        "110001110100000011000",
+        "010011010101010000000",
+        "010000100001110001110",
+        "100100000010110101111",
+        "111110110100010011011",
+        "000000001110011011010",
+        "111111101101111001010",
+        "100000101110001011100",
+        "101110100011001001011",
+        "101110100100000010100",
+        "101110100100111010011",
+        "100000101101010000100",
+        "111111101011001100010"
+      ]
+    }
+  ],
+  "wired": [
+    {},
+    {
+      "device": "wan",
+      "editable": false,
+      "protocol": "dhcp",
+      "runtime": {
+        "addresses": [],
+        "dns": [],
+        "up": true
+      }
+    }
+  ],
+  "wireguard": [
+    {},
+    {
+      "enabled": false,
+      "revision": "r1",
+      "supported": true
+    }
+  ],
+  "wireless": [
+    {},
+    [
+      {
+        "active": true,
+        "band": "5g",
+        "editable": false,
+        "section": "main",
+        "security": "sae",
+        "ssid": "Home"
+      }
+    ]
+  ]
+}

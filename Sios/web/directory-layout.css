@@ -1,0 +1,212 @@
+/* Desktop settings directories keep the original roomy reading scale while
+   separating search, categories, and their row surfaces.  This layer is
+   intentionally desktop-only; the compact mobile lists keep their existing
+   touch layout and bottom navigation behavior. */
+@media (min-width: 768px) {
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) {
+    width: min(100%, var(--content-width));
+    max-width: var(--content-width);
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 22px;
+    padding: 0;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* The search control is its own surface instead of touching the first list. */
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .directory-search {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    min-height: 48px;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .directory-search .directory-input {
+    width: 100%;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .directory-search .directory-input input {
+    min-height: 42px;
+    border-color: transparent;
+    border-radius: 12px;
+    background: light-dark(var(--search-fill-light), color-mix(in srgb, var(--field) 62%, var(--canvas)));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--rule) 58%, transparent);
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .directory-search .directory-input input:focus {
+    background: light-dark(var(--search-fill-light), var(--field));
+    border-color: var(--accent);
+    box-shadow: none;
+  }
+
+  /* A device identity remains a quiet, separate header rather than a row in a
+     settings group. */
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .connection-identity {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .card {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+  }
+
+  /* Category cards are separated by their own spacing and headings.  The
+     legacy desktop stream rule added a full-width border between cards. */
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .card + .card {
+    border-top: 0 !important;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .card > .card-header {
+    margin: 0 0 8px;
+    padding: 0 4px;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .card > .card-header h2 {
+    color: var(--secondary);
+    font-size: .9375rem;
+    font-weight: 650;
+    line-height: 1.35;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .card > .group {
+    --setting-group-cap: 8px;
+    display: block;
+    min-width: 0;
+    padding: var(--setting-group-cap) var(--setting-group-inset);
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: var(--group-radius);
+  }
+
+  /* The network page previously had a special multi-column uplink group;
+     restore the same full-width list scale as every other category. */
+  .layout:has(.settings-directory) .network-index:not([data-filtered]) > .uplink-directory > .group {
+    --setting-group-inset: 20px;
+    display: block;
+    grid-template-columns: none;
+  }
+
+  /* Separate adjacent rows in the single-column layout. */
+  .layout:has(.settings-directory) .network-index:not([data-filtered]) > .uplink-directory > .group > .setting-row:not([hidden]) + .setting-row::before {
+    display: block;
+  }
+
+  /* Extend the first and last rows around the card's rounded ends without
+     moving their content or changing the height of the group. */
+  .settings-directory > .card > .group > .setting-row:nth-child(1 of :not([hidden])) {
+    --setting-row-cap-start: var(--setting-group-cap, 0px);
+  }
+
+  .settings-directory > .card > .group > .setting-row:nth-last-child(1 of :not([hidden])) {
+    --setting-row-cap-end: var(--setting-group-cap, 0px);
+  }
+
+  .settings-directory:not([data-filtered]) > .card > .group > .setting-row,
+  .layout[data-route="system"] #main .system-directory > .card > .group > .setting-row {
+    --setting-cap-start: var(--setting-row-cap-start, 0px);
+    --setting-cap-end: var(--setting-row-cap-end, 0px);
+    min-height: calc(64px + var(--setting-cap-start) + var(--setting-cap-end));
+    margin-block: calc(0px - var(--setting-cap-start)) calc(0px - var(--setting-cap-end));
+    padding-block: calc(12px + var(--setting-cap-start)) calc(12px + var(--setting-cap-end));
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) .setting-symbol {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border-radius: 9px;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) .setting-symbol .icon {
+    width: 20px;
+    height: 20px;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) .setting-title {
+    font-size: .9375rem;
+    line-height: 1.3;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) .setting-copy small {
+    font-size: .8125rem;
+    line-height: 1.4;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) .setting-value {
+    font-size: .8125rem;
+  }
+
+  /* Filtering still collapses to one reading track, but the search surface and
+     matching groups keep their own boundaries. */
+  .layout:has(.settings-directory) .settings-directory[data-filtered] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* System keeps search and device identity on the same continuous reading
+     track as the rest of the desktop directories. */
+  .layout[data-route="system"] #main .system-directory {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .directory-search {
+    grid-column: 1;
+    min-height: 48px;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .connection-identity {
+    grid-column: 1;
+    width: 100%;
+    max-width: none;
+    padding: 0;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .card > .group {
+    --setting-group-inset: 20px;
+    --setting-group-cap: 8px;
+    padding: var(--setting-group-cap) var(--setting-group-inset);
+    border-radius: var(--group-radius);
+  }
+
+  .layout[data-route="system"] #main .system-directory .setting-symbol {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border-radius: 9px;
+  }
+
+  .layout[data-route="system"] #main .system-directory .setting-symbol .icon {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1050px) {
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) {
+    gap: 18px;
+  }
+
+  .layout:has(.settings-directory) .settings-directory:not([data-filtered]) > .card > .group {
+    --setting-group-inset: 16px;
+  }
+}
+

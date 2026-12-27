@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/libexec/sios-engine air6-plugin-view legacy

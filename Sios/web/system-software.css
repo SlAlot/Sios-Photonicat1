@@ -1,0 +1,289 @@
+.glyph-software-bag { mask-image: url("./icons/software-bag.svg"); }
+.glyph-plugin-puzzle { mask-image: url("./icons/plugin-puzzle.svg"); }
+
+.software-page > .package-catalog > .group {
+  padding-block: 16px;
+}
+.package-toolbar {
+  display: grid;
+  gap: 10px;
+  align-items: center;
+}
+.package-toolbar-actions {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+.package-toolbar-actions .btn {
+  min-width: 0;
+  padding-inline: 8px;
+}
+.package-upload {
+  display: grid;
+  gap: 6px;
+  margin-block-start: 14px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--rule);
+}
+.package-filename {
+  font-size: .875rem;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.package-upload-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 12px;
+}
+.package-upload-actions .check-label {
+  min-width: 0;
+  color: var(--secondary);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+.package-upload-actions .btn {
+  margin-inline-start: auto;
+}
+.package-catalog-header {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  margin-block: 14px 8px;
+}
+.package-filters {
+  grid-template-columns: repeat(3,minmax(0,1fr));
+}
+.package-result, .package-empty, .package-page-number {
+  color: var(--secondary);
+  font-size: .8125rem;
+}
+.package-result:empty {
+  display: none;
+}
+:is(.package-result,.package-filename)[data-error] {
+  color: var(--bad);
+}
+.package-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.package-empty {
+  padding-block: 18px 12px;
+  text-align: center;
+}
+.package-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 4.5rem;
+  align-items: center;
+  gap: 12px;
+  padding-block: 11px;
+  border-block-start: 1px solid var(--rule);
+}
+.package-copy {
+  display: grid;
+  gap: 3px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.package-copy strong {
+  font-weight: 600;
+}
+.package-copy p, .package-copy small {
+  margin: 0;
+  color: var(--secondary);
+  font-size: .8125rem;
+}
+.package-version, .package-page-number {
+  font-variant-numeric: tabular-nums;
+}
+.package-row > :is(.btn,.package-installed) {
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+}
+.package-row > .btn {
+  padding-inline: 6px;
+}
+.package-installed {
+  color: var(--good);
+  font-size: .8125rem;
+}
+.package-pagination {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  padding-block-start: 12px;
+  border-block-start: 1px solid var(--rule);
+}
+.package-page-number {
+  min-width: 6ch;
+  text-align: center;
+}
+.package-controls, .package-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.package-controls[hidden], .package-upload[hidden], .package-upload-actions[hidden],
+.package-tabs[hidden], .package-activity[hidden], .package-pagination[hidden],
+.plugin-frame[hidden], .plugin-service .btn[hidden] {
+  display: none;
+}
+.package-tabs {
+  gap: 4px;
+}
+.package-tabs .btn[aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--selected);
+}
+.plugin-service + .plugin-service {
+  border-block-start: 1px solid var(--rule);
+}
+.package-job-output {
+  max-height: 18rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+.plugin-service {
+  padding-block: 10px;
+}
+.plugin-page > .plugin-workspace > .group {
+  padding-block: 12px;
+}
+.plugin-tabs {
+  padding-block-end: 8px;
+}
+.plugin-frame {
+  display: block;
+  width: 100%;
+  min-height: 22.5rem;
+  border: 0;
+}
+@media (min-width: 48rem) {
+  .software-page > .package-catalog > .group {
+    padding-block: 18px;
+  }
+  .package-toolbar,
+  .package-catalog-header {
+    grid-template-columns: minmax(0,1fr) auto;
+  }
+  .package-toolbar-actions .btn {
+    padding-inline: 14px;
+  }
+  .package-filters {
+    width: min(100%,22rem);
+  }
+  .package-catalog-header > .package-result {
+    text-align: end;
+  }
+}
+@media (max-width: 24rem) {
+  .package-toolbar-actions .btn {
+    gap: 5px;
+    font-size: .875rem;
+    white-space: nowrap;
+  }
+  .package-toolbar-actions .icon {
+    inline-size: 16px;
+    block-size: 16px;
+  }
+  .package-upload-actions .btn {
+    width: 100%;
+  }
+  .package-row {
+    column-gap: 8px;
+  }
+  .package-pagination {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .package-pagination .btn {
+    padding-inline: 10px;
+  }
+}
+
+.plugin-service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-block: 14px;
+}
+.plugin-service-info {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.plugin-service-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.plugin-service-title strong {
+  font-size: .95rem;
+  font-weight: 640;
+}
+.plugin-service-id {
+  font-size: .75rem;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--field);
+  color: var(--secondary);
+}
+.plugin-service-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.plugin-service-note {
+  color: var(--bad);
+  font-size: .8125rem;
+}
+.plugin-service > .package-controls {
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+.at-init-banner {
+  padding: 11px 14px;
+  border-radius: 12px;
+  font-size: .875rem;
+  line-height: 1.5;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--rule));
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper));
+  color: var(--ink);
+}
+.at-init-banner[data-state="ready"] {
+  border-color: color-mix(in srgb, var(--good) 36%, var(--rule));
+  background: color-mix(in srgb, var(--good) 10%, var(--paper));
+}
+@media (max-width: 42rem) {
+  .plugin-service {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .plugin-service > .package-controls {
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+
+.about-email {
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .about-email:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+}

@@ -1,0 +1,123 @@
+{
+  "network": {
+    "wan": {
+      ".type": "interface",
+      "device": "eth0",
+      "proto": "dhcp",
+      "sendclientid": "auto",
+      "metric": "5",
+      "multipath": "off"
+    },
+    "sios_sta": {
+      ".type": "interface",
+      "sios_managed": "1",
+      "proto": "dhcp",
+      "metric": "10",
+      "peerdns": "1"
+    },
+    "6_1": {
+      ".type": "interface",
+      "modem_config": "6_1",
+      "proto": "dhcp",
+      "defaultroute": "1",
+      "metric": "30",
+      "ifname": "wwan7",
+      "device": "wwan7"
+    },
+    "6_1v6": {
+      ".type": "interface",
+      "modem_config": "6_1",
+      "proto": "dhcpv6",
+      "ifname": "@6_1",
+      "device": "@6_1",
+      "metric": "30"
+    }
+  },
+  "swrt_uplink": {
+    "main": {
+      ".type": "uplink",
+      "port_mode": "wan"
+    }
+  },
+  "mwan3": {
+    "wan": {
+      ".type": "interface",
+      "enabled": "1",
+      "family": "ipv4",
+      "reliability": "2",
+      "timeout": "3",
+      "interval": "5",
+      "down": "3",
+      "up": "3",
+      "flush_conntrack": [
+        "disconnected"
+      ],
+      "initial_state": "online",
+      "track_method": "ping",
+      "count": "1",
+      "size": "56",
+      "max_ttl": "60",
+      "failure_interval": "5",
+      "recovery_interval": "5"
+    },
+    "sios_sta": {
+      ".type": "interface",
+      "sios_managed": "1",
+      "enabled": "1",
+      "family": "ipv4",
+      "reliability": "2",
+      "timeout": "3",
+      "interval": "5",
+      "down": "3",
+      "up": "3",
+      "flush_conntrack": [
+        "disconnected"
+      ]
+    },
+    "wired": {
+      ".type": "member",
+      "interface": "wan",
+      "metric": "1",
+      "weight": "1"
+    },
+    "swrt_sios_sta_m": {
+      ".type": "member",
+      "sios_managed": "1",
+      "interface": "sios_sta",
+      "metric": "2",
+      "weight": "1"
+    },
+    "swrt_failover": {
+      ".type": "policy",
+      "last_resort": "default",
+      "use_member": [
+        "wired",
+        "swrt_sios_sta_m",
+        "swrt_6_1"
+      ]
+    },
+    "default_v4": {
+      ".type": "rule",
+      "dest_ip": "0.0.0.0/0",
+      "use_policy": "swrt_failover",
+      "family": "ipv4"
+    },
+    "6_1": {
+      ".type": "interface",
+      "enabled": "1",
+      "family": "ipv4",
+      "track_method": "ping",
+      "reliability": "1",
+      "interval": "5",
+      "timeout": "3",
+      "down": "3",
+      "up": "3"
+    },
+    "swrt_6_1": {
+      ".type": "member",
+      "interface": "6_1",
+      "metric": "3",
+      "weight": "1"
+    }
+  }
+}

@@ -1,0 +1,23 @@
+#!/bin/sh
+# Called inside QModem's config lock, before netifd brings the device up.
+set -eu
+case "${1:-}" in ''|*[!a-zA-Z0-9_]*) exit 1;; esac
+case "${2:-}" in ''|*[!a-zA-Z0-9_.-]*|.*) exit 1;; esac
+case "$(uci -q get "qmodem.$1.name" | tr A-Z a-z)" in rm550v-gl) ;; *) exit 0;; esac
+dev=$2
+raw="/sys/class/net/$dev/qmi/raw_ip"
+# QMI mux can expose a child such as wwan0_1. Only touch the parent
+# if sysfs confirms the lower link or the child is under its net folder.
+case "$dev" in
+    wwan[0-9]*_[0-9]*)
+        parent=${dev%%_*}
+        if [ ! -e "$raw" ] && { [ -e "/sys/class/net/$dev/lower_$parent" ] || [ -d "/sys/class/net/$parent/net/$dev" ]; }; then
+            dev=$parent
+            raw="/sys/class/net/$dev/qmi/raw_ip"
+        fi;;
+esac
+[ -e "$raw" ] || exit 0
+case "$(cat "$raw")" in Y) exit 0;; N) ;; *) exit 1;; esac
+ip link set dev "$dev" down
+printf 'Y\n' >"$raw"
+[ "$(cat "$raw")" = Y ]

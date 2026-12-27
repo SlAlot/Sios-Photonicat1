@@ -1,0 +1,52 @@
+set -euo pipefail
+source kenv
+unset ARCH
+base=$PWD
+prefix=$PWD/services-root
+mkdir -p "$prefix"/{usr/{bin,sbin,lib,share/ddns/default},lib/netifd/proto,sbin,etc/{init.d,config,hotplug.d/iface,rc.d}}
+tool=$(echo "$STAGING_DIR"/toolchain-*)
+sys=$(echo "$STAGING_DIR"/target-aarch64_*)
+export CC=${CROSS_COMPILE}gcc AR=${CROSS_COMPILE}ar RANLIB=${CROSS_COMPILE}ranlib STRIP=${CROSS_COMPILE}strip
+export CFLAGS="-Os -pipe -mcpu=generic -fstack-protector-strong -D_FORTIFY_SOURCE=2"
+export CPPFLAGS="-I$sys/usr/include" LDFLAGS="-L$sys/usr/lib -Wl,-z,now,-z,relro,--as-needed"
+export PKG_CONFIG=/usr/bin/pkg-config PKG_CONFIG_SYSROOT_DIR=$sys PKG_CONFIG_LIBDIR=$sys/usr/lib/pkgconfig
+if [ ! -e patched ];then
+src/scripts/patch-kernel.sh miniupnpd-2.3.9 packages/net/miniupnpd/patches
+src/scripts/patch-kernel.sh iproute2-6.18.0 src/package/network/utils/iproute2/patches
+touch patched
+fi
+make -j3 -C wireguard-tools-1.0.20260223/src PLATFORM=linux wg
+install wireguard-tools-*/src/wg src/package/network/utils/wireguard-tools/files/wireguard_watchdog "$prefix/usr/bin/"
+install src/package/network/utils/wireguard-tools/files/wireguard.sh "$prefix/lib/netifd/proto/"
+(cd libcap-ng-0.8.4; ./configure --host=aarch64-openwrt-linux-musl --prefix=/usr --without-python --without-python3; make -j3 -C src)
+install libcap-ng-*/src/.libs/libcap-ng.so.0.0.0 "$prefix/usr/lib/libcap-ng.so.0"
+(cd miniupnpd-2.3.9; echo 25.12-SNAPSHOT > os.openwrt
+./configure --disable-fork --disable-pppconn --firewall=nftables --igd2 --ipv6 --leasefile --portinuse --regex --vendorcfg
+make -j3 miniupnpd)
+install miniupnpd-2.3.9/miniupnpd "$prefix/usr/sbin/"
+up=packages/net/miniupnpd/files
+install "$up/miniupnpd.init" "$prefix/etc/init.d/miniupnpd"
+install -m600 "$up/upnpd.config" "$prefix/etc/config/upnpd"
+install "$up/miniupnpd.hotplug" "$prefix/etc/hotplug.d/iface/50-miniupnpd"
+cp -r "$up/nftables.d" "$prefix/usr/share/"
+(cd iproute2-6.18.0
+HAVE_ELF=n HAVE_MNL=n HAVE_CAP=n HAVE_TIRPC=n ./configure --include_dir="$tool/usr/include" --libbpf_force=off --color=auto
+make -j4 SUBDIRS="lib tc" BUILD_VARIANT=tctiny SHARED_LIBS=n TC_CONFIG_XT=n TC_CONFIG_XT_OLD=n TC_CONFIG_XT_OLD_H=n TC_CONFIG_IPSET=n FPIC=-fPIC)
+install iproute2-6.18.0/tc/tc "$prefix/sbin/tc"
+"$STRIP" "$prefix"/{usr/{bin/wg,sbin/miniupnpd,lib/libcap-ng.so.0},sbin/tc}
+make -C sqm-scripts-1.7.2 DESTDIR="$prefix" PLATFORM=openwrt install
+dd=packages/net/ddns-scripts/files
+cp -r "$dd/usr/share/ddns/default" "$prefix/usr/share/ddns/"
+cp -r "$dd/usr/lib/ddns" "$prefix/usr/lib/"
+install "$dd/usr/bin/ddns.sh" "$prefix/usr/bin/ddns"
+install "$dd/etc/init.d/ddns" "$prefix/etc/init.d/"
+install -m600 "$dd/etc/config/ddns" "$prefix/etc/config/"
+install "$dd/etc/hotplug.d/iface/ddns" "$prefix/etc/hotplug.d/iface/95-ddns"
+sed -n 's/^PKG_VERSION:=//p' packages/net/ddns-scripts/Makefile > "$prefix/usr/share/ddns/version"
+for name in ddns sqm miniupnpd; do
+  order=$(sed -n 's/^START=//p' "$prefix/etc/init.d/$name")
+  test -n "$order"
+  ln -sfn "../init.d/$name" "$prefix/etc/rc.d/S$order$name"
+  stop=$(sed -n 's/^STOP=//p' "$prefix/etc/init.d/$name")
+  if [ -n "$stop" ];then ln -sfn "../init.d/$name" "$prefix/etc/rc.d/K$stop$name";fi
+done

@@ -1,0 +1,24 @@
+set -eo pipefail
+source kenv
+k=linux-6.12.112
+grep -v "CONFIG_PACKAGE_kmod-" stock.config > selected.config
+cat installed.config >>selected.config
+for pkg in wireguard sched-core sched-cake ifb udptunnel4 udptunnel6 crypto-lib-chacha20poly1305 crypto-lib-curve25519 crypto-lib-chacha20 crypto-lib-poly1305 crypto-lib-blake2s crypto-chacha20 crypto-poly1305 crypto-curve25519 ipt-ipopt;do
+ sed -i "/CONFIG_PACKAGE_kmod-$pkg[ =]/d" selected.config
+ echo "CONFIG_PACKAGE_kmod-$pkg=y" >>selected.config
+done
+src/scripts/kconfig.pl + src/target/linux/{generic,rockchip/armv8}/config-6.12 > target.config
+awk '/^(#[[:space:]]+)?CONFIG_KERNEL/{sub("CONFIG_KERNEL_","CONFIG_");print}' stock.config >>target.config
+echo '# CONFIG_KALLSYMS_ALL is not set' >>target.config
+echo 'CONFIG_KALLSYMS_UNCOMPRESSED=y' >>target.config
+src/scripts/package-metadata.pl kconfig src/tmp/.packageinfo selected.config 6.12 > override.config
+src/scripts/kconfig.pl 'm+' '+' target.config /dev/null override.config |grep -v INITRAMFS > $k/.config
+echo 'CONFIG_INITRAMFS_SOURCE=""' >> $k/.config
+cd $k
+scripts/config -m USB_RTL8152 -m USB_NET_AX8817X -m USB_NET_AX88179_178A -e PHOTONICAT_PM -e NET_CLS_ACT -e NET_SCHED -m NET_SCH_CAKE -m IFB -m WIREGUARD -m NET_SCH_INGRESS -m NET_CLS_U32 -m NET_ACT_MIRRED -m NET_CLS_MATCHALL -d DEBUG_INFO -e DEBUG_INFO_NONE -d LOCALVERSION_AUTO
+scripts/config -d USB_GADGET -d USB_DWC3_DUAL_ROLE -e USB_DWC3_HOST
+make -j10 olddefconfig
+grep -qx 'CONFIG_USB_DWC3_HOST=y' .config
+grep -qx '# CONFIG_USB_GADGET is not set' .config
+grep -E '^(CONFIG_(NET_SCH_INGRESS|NET_CLS_ACT|WIREGUARD|NET_SCH_CAKE|IFB|PHOTONICAT_PM|USB_DWC3|EXT4_FS|MMC_DW_ROCKCHIP|ARCH_ROCKCHIP|LOCALVERSION|DEBUG_INFO))=' .config
+make -j11 Image modules rockchip/rk3568-photonicat.dtb

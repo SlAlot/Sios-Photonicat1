@@ -1,0 +1,108 @@
+.sios-entry {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  width: 100vw;
+  display: grid;
+  place-items: center;
+  color: light-dark(#000,#fff);
+  background: light-dark(#fff,#000);
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+}
+.sios-entry-mark { display:grid; justify-items:center; gap:1.2rem; }
+.sios-entry-symbol {
+  position: relative;
+  width: clamp(5rem, 14vw, 6.25rem);
+  aspect-ratio: 532 / 479;
+  mask: url("./brand/logo-light.svg?v=1.0.0-37") center / contain no-repeat;
+}
+.sios-entry-symbol > * { position:absolute; inset:0; }
+.sios-entry-traces {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: butt;
+  stroke-linejoin: miter;
+}
+.sios-entry-signal {
+  transform: translateX(-110%);
+  opacity: .22;
+  background: linear-gradient(110deg, transparent 28%, light-dark(#fff,#000), transparent 72%);
+}
+.sios-entry-wordmark {
+  opacity: 0;
+  font-size: clamp(1.65rem, 4vw, 2rem);
+  font-family: "PingFang SC", "PingFang TC", "Microsoft YaHei UI", system-ui, sans-serif;
+  font-weight: 700;
+  letter-spacing: .08em;
+  line-height: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sios-entry { display:none; }
+}
+
+/* The DOM retains the current sample while the outgoing glyphs roll away. */
+[data-rolling-reading] {
+  position: relative;
+  display: inline-grid;
+  vertical-align: baseline;
+  overflow: clip;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.reading-current { display: block; }
+.reading-previous { position: absolute; inset: 0; text-align: inherit; pointer-events: none; }
+.reading-previous::before { content: attr(data-reading-text); }
+.reading-meter-track {
+  position: relative;
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--field);
+}
+.reading-meter-track > meter.sr-only { inset: 0 auto auto 0; width: 1px; height: 1px; inline-size: 1px; block-size: 1px; }
+.signal-reading .reading-meter-track { background: var(--signal-track, var(--rule)); }
+.reading-meter-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--metric, var(--accent));
+  transform: scaleX(var(--reading-level, 0));
+  transform-origin: left center;
+  transition: transform 360ms cubic-bezier(.2,.72,.22,1);
+}
+.signal-quality, .signal-state, .signal-neighbor-bars i {
+  transition: background-color 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
+}
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  [data-rolling-reading] { overflow: visible; }
+  .reading-current, .reading-previous { grid-area: 1 / 1; }
+  .reading-previous { position: static; }
+  .sms-page[data-thread] .sms-thread { animation: sios-open-thread 220ms cubic-bezier(.2,.72,.22,1); }
+  .sms-page:not([data-thread]) .sms-inbox { animation: sios-return-inbox 200ms cubic-bezier(.2,.72,.22,1); }
+  @keyframes sios-open-thread { from { opacity: .4; transform: translateX(8px); } }
+  @keyframes sios-return-inbox { from { opacity: .4; transform: translateX(-8px); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading-meter-fill, .signal-quality, .signal-state, .signal-neighbor-bars i { transition: none; }
+}
+
+/* Resolve system mode explicitly so a system appearance change uses the same
+   transition as the login picker, header menu and Settings. */
+:root[data-palette="light"] { color-scheme: light; }
+:root[data-palette="dark"] { color-scheme: dark; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-changing-palette] :where(body, .app-header, .header-inner, .mobile-nav, .tab-bar,
+    .page-head, .group, .card, .menu-panel, .settings-page, .login-box, .onboarding-shell,
+    .setting-row, .theme-option, .theme-picker .choice-trigger, .form-status, .btn, .toolbar, dialog, input, select, textarea,
+    .traffic-live-chart, .signal-reading, .sms-workspace, .sms-inbox, .sms-thread, .sms-composer) {
+    transition: color 220ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out;
+  }
+}
+
+.glyph-guide-compass { mask-image: url("./icons/guide-compass.svg"); }
+.guide-scroll { overflow-x: clip; }

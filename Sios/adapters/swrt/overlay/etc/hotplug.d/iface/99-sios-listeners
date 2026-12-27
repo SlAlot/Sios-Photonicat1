@@ -1,0 +1,1 @@
+case "$INTERFACE:$ACTION" in lan:ifup|lan:ifupdate) /usr/sbin/sios-listeners;; esac

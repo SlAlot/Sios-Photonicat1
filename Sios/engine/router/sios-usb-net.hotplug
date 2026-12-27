@@ -1,0 +1,11 @@
+#!/bin/sh
+[ "$ACTION" = add ] || exit 0
+case "$INTERFACE" in ''|*[!A-Za-z0-9_-]*) exit 0 ;; esac
+[ -x /usr/libexec/rpcd/sios ] && [ -x /sbin/ip ] || exit 0
+result=$(/usr/libexec/rpcd/sios usb-identify "$INTERFACE" 2>/dev/null) || exit 0
+name=$(printf '%s' "$result" | jsonfilter -e '@.ifname' 2>/dev/null)
+case "$name" in st[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) exit 0 ;; esac
+[ "$name" = "$INTERFACE" ] && exit 0
+[ ! -e "/sys/class/net/$name" ] && [ ! -e "/sys/class/net/$INTERFACE/master" ] || exit 0
+/sbin/ip link set dev "$INTERFACE" down 2>/dev/null || exit 0
+/sbin/ip link set dev "$INTERFACE" name "$name" 2>/dev/null || exit 0

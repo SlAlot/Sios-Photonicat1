@@ -1,0 +1,123 @@
+{
+  "sios": {
+    "description": "Sios network management",
+    "read": {
+      "ubus": {
+        "sios": [
+          "agent_status",
+          "aggregation",
+          "backup_info",
+          "capabilities",
+          "cellular",
+          "client_access",
+          "config_status",
+          "ddns",
+          "device_identity",
+          "diagnostics",
+          "dns",
+          "firewall",
+          "flow_acceleration",
+          "guest",
+          "hardware_status",
+          "hnat_qos",
+          "iptv",
+          "ipv6",
+          "lan",
+          "lan_vlan",
+          "logout",
+          "mobile_network_status",
+          "modem_flash_status",
+          "modems",
+          "multicast",
+          "multiwan",
+          "network_mode",
+          "notifications_status",
+          "ota_status",
+          "overview",
+          "packages_list",
+          "packages_status",
+          "panel_read",
+          "plugins_list",
+          "reboot_schedule",
+          "repeater",
+          "repeater_scan",
+          "setup_status",
+          "signaling_packets",
+          "signaling_status",
+          "sms_forward_settings",
+          "sms_list",
+          "sqm",
+          "system_log",
+          "system_time",
+          "upnp",
+          "usb_output",
+          "usb_tether",
+          "wifi_power",
+          "wifi_radios",
+          "wired",
+          "wireguard",
+          "wireless"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "sios": [
+          "agent_action",
+          "cellular_quota_save",
+          "client_alias_set",
+          "client_platform_set",
+          "config_submit",
+          "diagnostic_run",
+          "hardware_save",
+          "hnat_qos_save",
+          "mobile_network_save",
+          "modem_action",
+          "modem_at",
+          "modem_flash_action",
+          "modem_profile",
+          "notifications_action",
+          "ota",
+          "packages_action",
+          "panel_control",
+          "plugin_service",
+          "port_set",
+          "reboot_schedule_save",
+          "service_power",
+          "settings_backup_export",
+          "settings_backup_inspect",
+          "settings_backup_upload",
+          "signaling_clear",
+          "signaling_renegotiate",
+          "signaling_start",
+          "signaling_stop",
+          "sms_delete",
+          "sms_forward_configure",
+          "sms_send",
+          "system_reboot",
+          "wan_save",
+          "wifi_save",
+          "wifi_share"
+        ]
+      }
+    }
+  },
+  "sios-admin": {
+    "description": "Manage the current device administrator",
+    "read": {
+      "ubus": {
+        "sios": [
+          "admin_info"
+        ]
+      }
+    },
+    "write": {
+      "ubus": {
+        "sios": [
+          "admin_change",
+          "setup_progress"
+        ]
+      }
+    }
+  }
+}

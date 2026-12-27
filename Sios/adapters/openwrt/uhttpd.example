@@ -1,0 +1,15 @@
+# Merge into /etc/config/uhttpd on a LAN-only test device.
+# Keep the existing main section's CGI/Lua/ucode options. Replace its HTTP
+# listeners, do not append another main section. Substitute the real LAN IP.
+config uhttpd 'main'
+    list listen_http '192.168.1.1:8080'
+    option home '/www'
+    option ubus_prefix '/ubus'
+    option cgi_prefix '/cgi-bin'
+
+config uhttpd 'sios'
+    list listen_http '192.168.1.1:80'
+    option home '/www-sios'
+    option ubus_prefix '/ubus'
+    option index_page 'index.html'
+    option rfc1918_filter '1'

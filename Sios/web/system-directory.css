@@ -1,0 +1,164 @@
+.layout[data-route="system"] #main .system-directory > .directory-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(min(44%, 16rem));
+  grid-template-rows: minmax(44px, auto);
+  align-items: center;
+  column-gap: clamp(10px, 2vw, 20px);
+}
+
+.system-directory > .directory-search > .directory-input {
+  grid-column: 1;
+}
+
+.system-directory > .directory-search .directory-input input:placeholder-shown {
+  padding-inline-end: .625rem;
+}
+
+.system-directory > .directory-search > .directory-count {
+  grid-column: 1 / -1;
+}
+
+.system-directory .system-identity {
+  grid-column: 2;
+  grid-row: 1;
+  display: grid;
+  min-width: 0;
+  padding-inline-end: 2px;
+  text-align: end;
+  font-size: .8125rem;
+  line-height: 1.35;
+}
+
+.system-identity > :is(strong, span) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.system-identity > strong { font-weight: 650; }
+.system-identity > span { color: var(--secondary); }
+
+@media (max-width: 380px) {
+  .system-directory .system-identity { font-size: .75rem; }
+}
+
+/* The PC system index uses a short reading track and separate task groups. */
+@media (min-width: 768px) {
+  .layout[data-route="system"] {
+    --system-directory-width: var(--content-width);
+  }
+
+  .layout[data-route="system"] #main > :is(.page-head, .readings-status, .navigation-status),
+  .layout[data-route="system"] #main > .page-pane > .system-directory {
+    width: 100%;
+    max-width: var(--system-directory-width);
+    margin-inline: auto;
+  }
+
+  .layout[data-route="system"] #main .system-directory {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 16px;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .directory-search {
+    grid-column: 1;
+  }
+
+  .layout[data-route="system"] #main .system-directory[data-filtered] > .directory-search {
+    grid-column: 1 / -1;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .card {
+    display: block;
+    grid-column: 1 / -1;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .card[hidden] {
+    display: none;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .card > .card-header {
+    margin: 0 0 6px;
+    padding: 0 3px;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .card > .card-header h2 {
+    color: var(--secondary);
+    font-size: .8125rem;
+  }
+
+  .layout[data-route="system"] #main .system-directory > .card > .group {
+    display: block;
+    padding: 0 var(--setting-group-inset);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    background: var(--paper);
+  }
+
+  .layout[data-route="system"] #main .system-directory .setting-row {
+    --setting-row-bleed: 0px;
+    --setting-divider-start: 47px;
+    --setting-divider-end: 10px;
+    gap: 10px;
+  }
+
+  .layout[data-route="system"] .system-directory .setting-symbol {
+    width: 27px;
+    height: 27px;
+    flex-basis: 27px;
+  }
+
+  .layout[data-route="system"] .system-directory .setting-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 9px;
+  }
+
+  .layout[data-route="system"] .system-directory .setting-title {
+    font-size: .9375rem;
+    font-weight: 600;
+  }
+}
+
+.glyph-power { mask-image: url("./icons/power.svg"); }
+
+.system-directory .restart-action {
+  inline-size: calc(100% + 2 * var(--setting-group-inset));
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.system-directory .restart-action:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.restart-action .setting-symbol { background: var(--danger-action); }
+.restart-action .setting-title { color: var(--bad); }
+.restart-action > .glyph-chevron-right { color: var(--secondary); }
+
+.confirmation-symbol {
+  display: grid;
+  place-items: center;
+  inline-size: 42px;
+  block-size: 42px;
+  margin-block-end: 2px;
+  border-radius: 12px;
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, var(--paper));
+}
+
+.confirmation-symbol .icon { inline-size: 22px; block-size: 22px; }

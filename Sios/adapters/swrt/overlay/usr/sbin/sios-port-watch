@@ -1,0 +1,83 @@
+#!/bin/sh
+# Probe a detached Ethernet device. Never run a DHCP script that installs
+# addresses or routes. Keep existing roles unless a new upstream is proved.
+set -u
+get() { uci -q get "$1"; }
+carrier() { cat "/sys/class/net/$1/carrier" 2>/dev/null; }
+probe() {
+    timeout 9 udhcpc -f -n -q -t 2 -T 2 -i "$1" -s /bin/true >/dev/null 2>&1
+}
+tick() (
+    exec 9>/var/lock/sios-config.lock
+    flock -n 9 || exit
+    [ "$(get swrt_uplink.main.port_mode)" = auto ] || exit
+    [ "$(get network.wan.proto)" = dhcp ] || exit
+    [ "$(get network.wan6.proto)" = dhcpv6 ] || exit
+    [ -z "$(uci changes network)" ] || exit
+    net=$(ubus call uci get '{"config":"network"}' | jq -ce '.values') || exit
+    br=$(get network.lan.device) || exit
+    wan=$(get network.wan.device) || exit
+    [ "$(get network.wan6.device)" = "$wan" ] || exit
+    [ "$(get network.lan.proto)" = static ] || exit
+    section=$(echo "$net" | jq -er --arg br "$br" --arg w "$wan" '
+        select(.sios_wan_vlan==null and .sios_tv_tag==null) |
+        [to_entries[]|select(.value.name==$br and .value.type=="bridge" and .value.vlan_filtering!="1"
+          and ((.value.ports|length)==1 or ((.value.ports|length)==2 and .value.ports[1]==$w)))]
+        |select(length==1)|.[0].key') || exit
+    lan=$(echo "$net"|jq -er --arg k "$section" '.[$k].ports[0]') || exit
+    for dev in "$br" "$wan" "$lan" "$section"; do
+        case "$dev" in ''|*[!a-zA-Z0-9_-]*) exit 1;; esac
+    done
+    [ "$wan" != "$lan" ] && [ -d "/sys/class/net/$br/brif/$lan" ] && [ -d "/sys/class/net/$wan/device" ] || exit
+    state=/var/run/sios-ports.last
+    link=$(carrier "$wan")
+    epoch=$(cat "/sys/class/net/$wan/carrier_changes") || exit
+    if [ "$(get network.wan.auto)" = 0 ]; then
+        [ -d "/sys/class/net/$br/brif/$wan" ] && [ "$(get network.wan6.auto)" = 0 ] || exit
+        # A new cable or a reboot always starts with an isolated WAN probe.
+        if [ "$link" = 1 ] && [ "$(cat "$state" 2>/dev/null)" = "lan:$epoch" ]; then exit; fi
+        auto=1
+        ports=$(jq -cn --arg l "$lan" '[$l]')
+    else
+        [ "$link" = 1 ] && [ ! -d "/sys/class/net/$br/brif/$wan" ] || { rm -f "$state"; exit; }
+        [ "$(ubus call network.interface.wan status | jq -r .up)" = false ] || exit
+        # Let netifd complete DHCP before considering the LAN fallback.
+        [ "$(cat "$state" 2>/dev/null)" = "probe:$epoch" ] || { echo "probe:$epoch" >"$state"; exit; }
+        probe "$wan" && exit
+        [ "$?" = 1 ] || exit
+        [ "$(carrier "$wan")" = 1 ] && [ "$(cat "/sys/class/net/$wan/carrier_changes")" = "$epoch" ] || exit
+        [ "$(ubus call network.interface.wan status | jq -r .up)" = false ] || exit
+        auto=0
+        ports=$(jq -cn --arg l "$lan" --arg w "$wan" '[$l,$w]')
+    fi
+    [ "$(get swrt_uplink.main.port_mode)" = auto ] || exit
+    [ "$(ubus call uci get '{"config":"network"}' | jq -ce '.values')" = "$net" ] || exit
+    sid=$(ubus call session create '{"timeout":90}'|jq -er '.ubus_rpc_session | select(test("^[0-9a-f]{32}$"))') || exit
+    auth() { ubus call "$1" "$2" "$(printf '%s' "$3" | jq -c --arg sid "$sid" '.ubus_rpc_session=$sid')"; }
+    auth session grant '{"scope":"uci","objects":[["network","read"],["network","write"]]}' || exit
+    auth uci set "{\"config\":\"network\",\"section\":\"$section\",\"values\":{\"ports\":$ports}}" || exit
+    for se in wan wan6; do
+        auth uci set "{\"config\":\"network\",\"section\":\"$se\",\"values\":{\"auto\":\"$auto\"}}" || exit
+    done
+    auth uci apply '{"rollback":true,"timeout":55}' || exit
+
+    for i in $(seq 1 15); do
+        sleep 2
+        [ -d "/sys/class/net/$br/brif/$lan" ] || continue
+        if [ "$auto" = 0 ]; then
+            [ -d "/sys/class/net/$br/brif/$wan" ] && [ "$(carrier "$wan")" = 1 ] || continue
+            ubus call network.interface.wan status | jq -e '.up==false and .autostart==false' >/dev/null || continue
+        else
+            [ ! -d "/sys/class/net/$br/brif/$wan" ] || continue
+            ubus call network.interface.wan status | jq -e --arg w "$wan" '.device==$w and .autostart==true' >/dev/null || continue
+        fi
+        auth uci confirm '{}' || exit
+        if [ "$auto" = 0 ];then echo "lan:$epoch" >"$state";else rm -f "$state";fi
+        exit 0
+    done
+    auth uci rollback '{}'
+)
+while ! /usr/sbin/sios-listeners; do sleep 8; done
+while sleep 6; do
+    if [ "$(get swrt_uplink.main.port_mode)" = auto ]; then tick; else rm -f /var/run/sios-ports.last; fi
+done

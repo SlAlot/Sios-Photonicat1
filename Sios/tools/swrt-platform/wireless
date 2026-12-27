@@ -1,0 +1,27 @@
+set -euo pipefail
+source kenv
+K=$PWD/linux-6.12.112
+BP=$PWD/wifi
+if [ ! -d wifi ];then
+for dir in wifi mt76 fullconenat-nft; do mkdir "$dir"; tar xf "$dir"*.tar.zst -C "$dir" --strip-components=1;done
+for family in build subsys ath ath5k ath9k ath10k ath11k ath12k rt2x00 mt7601u mwl brcm rtl;do
+ src/scripts/patch-kernel.sh wifi "src/package/kernel/mac80211/patches/$family"
+done
+src/scripts/patch-kernel.sh mt76 src/package/kernel/mt76/patches
+src/scripts/patch-kernel.sh fullconenat-nft src/package/network/utils/fullconenat-nft/patches
+mkdir -p pristine
+for p in include/linux/{ssb,bcma,cordic.h,crc8.h,eeprom_93cx6.h,wl12xx.h,mhi.h} include/net/{bluetooth,ieee80211.h} backport-include/linux/bcm47xx_nvram.h; do if [ -e "wifi/$p" ];then mv "wifi/$p" pristine/;fi;done
+cp -a src/package/kernel/gpio-button-hotplug/src gpio
+echo 'compat-wireless-6.18.55-2' >wifi/compat_version
+for f in CFG80211 MAC80211 ATH_COMMON ATH10K ATH10K_PCI ATH10K_SDIO ATH11K ATH11K_PCI QCOM_QMI_HELPERS; do echo "CPTCFG_$f=m";done >wifi/.config
+for f in WLAN ATH_CARDS WLAN_VENDOR_ATH WL_MEDIATEK MAC80211_MESH MAC80211_LEDS MAC80211_DEBUGFS CFG80211_DEBUGFS ATH10K_DEBUGFS ATH11K_DEBUGFS ATH10K_DFS_CERTIFIED ATH_USER_REGD ATH_REG_DYNAMIC_USER_REG_HINTS ATH10K_LEDS ATH10K_THERMAL;do echo "CPTCFG_$f=y";done >>wifi/.config
+fi
+opt=(-C "$BP" KLIB_BUILD="$K" KLIB="$PWD/unused" KERNEL_SUBLEVEL=12 MODPROBE=true KBUILD_LDFLAGS_MODULE_PREREQ= EXTRA_CFLAGS="-I$BP/include")
+make "${opt[@]}" olddefconfig
+test -f "$K/Module.symvers"
+make -j9 "${opt[@]}" modules
+mkdir -p headers
+rsync -a --exclude=/linux/module.h wifi/backport-include/ headers/
+cp wifi/net/mac80211/*.h wifi/include/
+make -j9 -C "$K" M="$PWD/mt76" KBUILD_EXTRA_SYMBOLS="$BP/Module.symvers" CONFIG_MT76_CORE=m CONFIG_MT76_USB=m CONFIG_MT76_SDIO=m CONFIG_MT76x02_LIB=m CONFIG_MT76x2_COMMON=m CONFIG_MT76x2E=m CONFIG_MT7603E=m CONFIG_MT76_CONNAC_LIB=m CONFIG_MT792x_LIB=m CONFIG_MT792x_USB=m CONFIG_MT7921_COMMON=m CONFIG_MT7921U=m CONFIG_MT7921S=m CONFIG_MT7921E=m NOSTDINC_FLAGS="-I$PWD/mt76 -I$PWD/headers/uapi -I$PWD/headers -I$BP/include/uapi -I$BP/include -include backport/autoconf.h -include backport/backport.h -DCONFIG_MAC80211_MESH" modules
+for d in gpio fullconenat-nft/src;do make -C "$K" M="$PWD/$d" modules; done

@@ -1,0 +1,14 @@
+set -eo pipefail
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C
+python3 "$sw/scripts/patch-board-power.py" src
+cp "$sw/.config" src/.config
+cp src/.config stock.config
+sed -i -E 's/^# CONFIG_PACKAGE_kmod-(wireguard|sched-core|sched-cake|ifb|udptunnel4|udptunnel6|crypto-lib-chacha20poly1305|crypto-lib-curve25519|crypto-lib-chacha20|crypto-lib-poly1305|crypto-lib-blake2s|crypto-lib-chacha20poly1305|crypto-chacha20|crypto-poly1305|crypto-curve25519) is not set/CONFIG_PACKAGE_kmod-\1=y/' src/.config
+(cd src; make -j6 defconfig >../defconfig.log 2>&1) &
+pid=$!
+tar -xf linux-6.12.112.tar.xz
+k=linux-6.12.112
+cp -a src/target/linux/{generic,rockchip}/files/. $k/
+for patches in src/target/linux/{generic/{backport,pending,hack},rockchip/patches}-6.12; do src/scripts/patch-kernel.sh "$k" "$patches" >> patches.log;done
+wait $pid
+patch -d "$k" -p1 < photonicat-host.patch

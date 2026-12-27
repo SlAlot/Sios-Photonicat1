@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /usr/libexec/sios-engine upload-air6-package

@@ -1,0 +1,102 @@
+/* Shared modal layout. Anchored pickers and notification panels use the same
+   surface tokens while retaining their placement and navigation. */
+:root {
+  --dialog-width: 28rem;
+  --dialog-radius: 18px;
+  --dialog-padding: clamp(16px, 4vw, 24px);
+  --dialog-shadow: 0 16px 56px #0005;
+  --dialog-backdrop: light-dark(#17172155, #0009);
+  --dialog-left: max(12px, env(safe-area-inset-left));
+  --dialog-right: max(12px, env(safe-area-inset-right));
+  --dialog-top: max(12px, env(safe-area-inset-top));
+  --dialog-bottom: max(12px, env(safe-area-inset-bottom));
+}
+
+dialog:not(.choice-dialog, .notify-center) {
+  position: fixed;
+  box-sizing: border-box;
+  inset: calc(var(--dialog-viewport-top, 0px) + var(--dialog-top)) var(--dialog-right)
+    calc(var(--dialog-viewport-bottom, 0px) + var(--dialog-bottom)) var(--dialog-left);
+  margin: auto;
+  block-size: fit-content;
+  inline-size: min(var(--dialog-width), calc(100% - var(--dialog-left) - var(--dialog-right)));
+  max-inline-size: none;
+  max-block-size: max(0px, calc(var(--dialog-viewport-height, 100dvh) - var(--dialog-top) - var(--dialog-bottom)));
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--dialog-radius);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: var(--dialog-shadow);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+dialog:not(.choice-dialog, .notify-center)[open] { display: flex; flex-direction: column; }
+
+@keyframes dialog-appear { from { opacity:0; } to { opacity:1; } }
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]:not([data-dialog-closing]) { animation:dialog-appear 140ms ease-out both; }
+}
+dialog:not(.choice-dialog, .notify-center)::backdrop { background: var(--dialog-backdrop); }
+dialog:where(.choice-dialog, .notify-center) { box-sizing: border-box; border: 1px solid var(--rule); box-shadow: var(--dialog-shadow); }
+dialog.notify-center { border-radius: var(--dialog-radius); }
+
+dialog .dialog-frame { display:flex; flex-direction:column; min-block-size:0; min-inline-size:0; margin:0; gap:0; }
+dialog .dialog-header { flex:none; display:grid; gap:8px; min-inline-size:0; padding:var(--dialog-padding) var(--dialog-padding) 10px; }
+dialog .dialog-header h2 { margin:0; font-size:1.125rem; line-height:1.35; color:var(--ink); }
+dialog .dialog-body { display:grid; gap:12px; min-inline-size:0; min-block-size:0; overflow:auto; overscroll-behavior:contain; padding:4px var(--dialog-padding) 16px; }
+dialog .dialog-body > * { min-inline-size:0; max-inline-size:100%; }
+dialog .dialog-body p { margin:0; color:var(--secondary); line-height:1.55; }
+dialog .dialog-body .hint { margin:0; }
+dialog .dialog-body pre { max-inline-size:100%; white-space:pre-wrap; overflow-wrap:anywhere; }
+dialog .dialog-body :is(input:not([type=checkbox], [type=radio]), textarea, select) { max-inline-size:100%; min-inline-size:0; box-sizing:border-box; }
+dialog .dialog-body :is(.check-label,.lock-choice) { min-inline-size:0; margin-block:0; }
+dialog .dialog-footer {
+  flex:none; display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px;
+  min-inline-size:0; padding:12px var(--dialog-padding) var(--dialog-padding);
+  border-top:1px solid var(--rule); margin:0; background:var(--paper);
+}
+dialog .dialog-footer .btn { min-block-size:44px; min-inline-size:min(5rem,100%); max-inline-size:100%; white-space:normal; overflow-wrap:anywhere; height:auto; text-align:center; }
+dialog .dialog-footer [hidden] { display:none; }
+dialog .dialog-body :focus-visible { scroll-margin-block:12px; }
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  dialog .dialog-footer .btn { flex:1 1 6rem; }
+  dialog .dialog-body :is(input:not([type=checkbox], [type=radio]), textarea, select) { font-size:max(16px,1rem); }
+  dialog.choice-dialog { border-radius:var(--dialog-radius); }
+}
+dialog .dialog-body :is(label,.select-field) { overflow-wrap:anywhere; }
+dialog .dialog-body fieldset { min-inline-size:0; }
+dialog .dialog-body .lock-choice input { flex:none; }
+dialog .dialog-body .form-status.error,
+dialog .dialog-body .sms-forward-status[data-error="true"] { color:var(--bad); }
+dialog.notify-center .notify-center-head { align-items:flex-start; }
+dialog.notify-center .notify-center-title-wrap { min-inline-size:0; overflow-wrap:anywhere; flex-wrap:wrap; }
+dialog.notify-center .notify-center-controls { flex-wrap:wrap; }
+dialog.notify-center .notify-filters { min-inline-size:0; flex-wrap:wrap; }
+dialog.choice-dialog .choice-options { min-inline-size:0; overflow-wrap:anywhere; }
+/* Use the visual viewport here: a software keyboard can shrink it without
+   changing the layout viewport or triggering a height media query. */
+:root[data-dialog-short] {
+  --dialog-padding: 12px;
+  --dialog-top: max(6px, env(safe-area-inset-top));
+  --dialog-bottom: max(6px, env(safe-area-inset-bottom));
+}
+[data-dialog-short] dialog .dialog-header { padding-block-end:6px; }
+[data-dialog-short] dialog .dialog-footer { padding-block:6px; }
+[data-dialog-short] dialog .dialog-body { gap:8px; padding-block-end:8px; }
+
+[data-dialog-very-short] dialog .dialog-frame { flex:none; }
+[data-dialog-very-short] dialog .dialog-body { overflow:visible; }
+[data-dialog-very-short] dialog.choice-dialog[open],
+[data-dialog-very-short] dialog.notify-center[open] { overflow:auto; }
+[data-dialog-very-short] dialog :is(.choice-scroll,.notify-list) { flex:none; overflow:visible; }
+
+@media (max-width: 767px), (max-height: 500px) and (pointer: coarse) {
+  dialog.notify-center {
+    --notify-top: max(12px, env(safe-area-inset-top));
+    inset-block-start: var(--dialog-viewport-top, 0px);
+    max-block-size: calc(var(--dialog-viewport-height, 100dvh) - var(--notify-top) - var(--dialog-bottom));
+  }
+  dialog .choice-search-bar input { font-size: max(16px, 1rem); }
+}

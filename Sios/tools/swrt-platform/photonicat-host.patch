@@ -1,0 +1,15 @@
+--- a/arch/arm64/boot/dts/rockchip/rk3568-photonicat.dts
++++ b/arch/arm64/boot/dts/rockchip/rk3568-photonicat.dts
+@@ -11,3 +11,3 @@
+ / {
+-	model = "Ariaboard Photonicat";
++	model = "Photonicat-1";
+ 	compatible = "ariaboard,photonicat", "rockchip,rk3568";
+@@ -625,6 +625,7 @@
+ 
+ /* USB Type-A Port */
+ &usb_host0_xhci {
++	sios,external-usb;
+ 	dr_mode = "host";
+ 	extcon = <&usb2phy0>;
+ 	status = "okay";

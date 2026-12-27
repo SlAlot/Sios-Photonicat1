@@ -1,0 +1,231 @@
+.signal-workspace, .client-signal {
+  --signal-track: light-dark(#e8edf5, var(--rule));
+  --signal-strength: light-dark(#10b981, #7bdfa2);
+}
+.tag.client-signal { display:inline-flex; align-items:center; gap:7px; flex:none; }
+.signal-workspace {
+  --signal-pad: clamp(12px, 2vw, 22px);
+  --signal-blue: light-dark(#1460df, var(--accent));
+  --signal-tint: light-dark(#e9f1ff, color-mix(in srgb, var(--accent) 11%, var(--paper)));
+  --signal-subtle: var(--field);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-inline-size: 0;
+  container-type: inline-size;
+}
+.signal-workspace [hidden] { display: none; }
+.signal-cell-grid { display: grid; min-inline-size: 0; gap: inherit; }
+.signal-workspace :is(h2,h3,h4,p,dl,dd,ul) { margin: 0; }
+.signal-workspace :is(h2,h3,h4,dd,button,a,strong,dt) { overflow-wrap: anywhere; }
+.signal-hero { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 5px 12px; margin-block-end: 10px; }
+.signal-identity-line { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 8px; }
+.signal-identity h2 { font-size: 1rem; font-weight: 680; }
+.signal-provenance { color: var(--secondary); font-size: .8125rem; overflow-wrap: anywhere; }
+.signal-provenance { font-variant-numeric: tabular-nums; text-align: end; }
+.signal-state, .signal-band, .signal-quality { padding: 3px 7px; border-radius: 7px; font-size: .75rem; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
+.signal-state { color: var(--secondary); background: var(--signal-subtle); }
+.signal-state[data-state="fresh"], .signal-band { color: var(--signal-blue); background: var(--signal-tint); }
+.signal-state[data-state="stale"] { color: var(--bad); }
+.signal-hero-actions { justify-self:end; display:flex; align-items:center; gap:8px; }
+.signal-hero-actions > [hidden] { display:none; }
+.signal-cell-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); gap: 4px; margin-block: 0 10px; padding: 4px; border-radius: var(--control-radius); background: var(--field); }
+.signal-cell-options button { min-inline-size: 0; min-block-size: 44px; border: 0; border-radius: calc(var(--control-radius) - 4px); color: var(--secondary); background: transparent; font: inherit; line-height: 1.3; padding: 5px 9px; text-align: start; cursor: pointer; }
+.signal-cell-options strong, .signal-cell-options small { display: block; }
+.signal-cell-options small { margin-top: 2px; color: var(--secondary); font-size: .75rem; }
+.signal-cell-options button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); }
+.signal-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px; }
+.signal-reading { --metric: light-dark(#3988ff, #539aff); display: grid; gap: 9px; align-content: start; min-inline-size: 0; padding: var(--signal-pad); border: 1px solid var(--rule); }
+.signal-reading[data-metric="rsrq"] { --metric: light-dark(#f59e0b, #ffab36); }
+.signal-reading[data-metric="sinr"] { --metric: light-dark(#10b981, #38cfa0); }
+.signal-reading[data-metric="rssi"] { --metric: light-dark(#8b5cf6, #a688ff); }
+.signal-reading dt { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 6px; min-block-size: 1.4rem; }
+.signal-reading abbr { color: var(--secondary); font-weight: 700; font-size: .875rem; text-decoration: none; }
+.signal-quality { color: light-dark(#9d5d00,#ffc16a); background: light-dark(#fff3df,#36291b); }
+.signal-quality[data-quality="0"] { color: light-dark(#097654,#63e0b3); background: light-dark(#e4f7ef,#1b332c); }
+.signal-quality[data-quality="3"] { color: light-dark(#a23f31,#ff9891); background: light-dark(#fcece8,#402725); }
+.signal-quality[data-quality="unknown"] { color: var(--secondary); background: var(--field); }
+.signal-number { display: block; font-size: 2rem; line-height: 1.1; font-weight: 710; font-variant-numeric: tabular-nums; }
+.signal-number small { display: inline-block; margin-inline-start: .26em; color: var(--secondary); font-size: .75rem; font-weight: 500; }
+.signal-reading[data-missing] .signal-number { color: var(--secondary); }
+.signal-scale { display: grid; gap: 5px; margin-top: 9px; }
+.signal-meter-empty { display: block; block-size: 5px; border-radius: 4px; background: var(--signal-track); }
+.signal-scale-labels { display: flex; justify-content: space-between; gap: 2px; color: var(--secondary); font-size: .6875rem; font-variant-numeric: tabular-nums; flex-wrap: wrap; }
+.signal-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-block-size: 36px; margin-block-end: 7px; }
+.signal-section-head h2 { font-size: 1.1875rem; font-weight: 700; }
+.signal-workspace :is(.signal-serving-card,.signal-neighbors,.signal-data-card) { border: 1px solid var(--rule); }
+.signal-serving-card { display: grid; padding: var(--signal-pad); min-inline-size: 0; }
+.signal-serving-identity { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.signal-mark { display: grid; place-items: center; inline-size: 40px; block-size: 40px; flex: none; border-radius: var(--control-radius); background: var(--signal-tint); color: var(--signal-blue); }
+.signal-mark .icon { inline-size: 21px; block-size: 21px; }
+.signal-serving-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-inline-size: 0; }
+.signal-serving-identity strong { font-size: 1.125rem; }
+.signal-camped { margin-inline-start: auto; color: light-dark(#097654, var(--good)); font-size: .8125rem; font-weight: 600; }
+.signal-camped::before { content: ''; display: inline-block; inline-size: .43em; block-size: .43em; margin-inline-end: .4em; vertical-align: .12em; background: currentColor; border-radius: 50%; }
+.signal-serving-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 12px; }
+.signal-serving-actions .btn { justify-self: stretch; min-inline-size: 0; text-decoration: none; }
+.signal-serving-actions .btn:only-child { grid-column: 1 / -1; }
+.signal-manual-lock { color: var(--secondary); }
+.signal-serving-actions .signal-current-lock, .signal-neighbors .signal-lock-link { color: var(--signal-blue); background: var(--signal-tint); }
+.signal-facts { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 10px 14px; margin-top: 14px !important; padding-block: 12px; border-block: 1px solid var(--rule); }
+.signal-facts > div { min-inline-size: 0; }
+.signal-facts dt, .signal-receive dt, .signal-parameters dt { color: var(--secondary); font-size: .75rem; overflow-wrap: anywhere; }
+.signal-facts dd { margin-top: 3px; font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.signal-receive { padding-block: 10px; border-block-end: 1px solid var(--rule); }
+.signal-receive h4 { font-size: .8125rem; margin-bottom: 6px; }
+.signal-receive h4 small { color: var(--secondary); margin-inline-start: 5px; }
+.signal-receive dl { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 6px; }
+.signal-receive dd, .signal-parameters dd { font-size: .875rem; font-variant-numeric: tabular-nums; }
+.signal-parameters { padding: 6px var(--signal-pad); }
+.signal-parameters > div { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; padding: 7px 0; border-block-end: 1px solid var(--rule); }
+.signal-parameters > div:last-child { border-block-end: 0; }
+.signal-neighbor-count { color: var(--secondary); font-size: .8125rem; font-weight: 640; font-variant-numeric: tabular-nums; }
+.signal-cell-grid .signal-section-head { padding-inline: 3px; }
+.signal-neighbors { display: flex; flex-direction: column; padding-inline: var(--signal-pad); min-inline-size: 0; }
+.signal-neighbor-list { display: grid; align-content: start; padding: 0; list-style: none; }
+.signal-neighbor-card {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,auto) 2.75rem;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 60px;
+  padding-block: 8px;
+}
+.signal-neighbor-list:not(:has(.signal-lock-link)) .signal-neighbor-card { grid-template-columns: minmax(0,1fr) minmax(0,auto); }
+.signal-neighbor-card + .signal-neighbor-card { border-block-start: 1px solid var(--rule); }
+.signal-neighbor-cell { display: flex; align-items: center; gap: 9px; min-inline-size: 0; }
+.signal-neighbor-cell > div { min-inline-size: 0; }
+.signal-neighbor-cell .signal-mark { inline-size: 32px; block-size: 32px; background: var(--field); color: var(--secondary); }
+.signal-neighbor-cell .signal-mark .icon { inline-size: 17px; block-size: 17px; }
+.signal-neighbor-cell .signal-serving-name { column-gap: 5px; }
+.signal-neighbor-cell strong { white-space: nowrap; }
+.signal-neighbor-meta, .signal-neighbor-extra { color: var(--secondary); font-size: .75rem; overflow-wrap: anywhere; }
+.signal-neighbor-meta { display: block; }
+.signal-neighbor-quality {
+  display: grid;
+  grid-template-columns: auto auto 4.9rem;
+  grid-template-areas: 'extra bars level';
+  align-items: center;
+  gap: 2px 7px;
+  min-inline-size: 0;
+  font-variant-numeric: tabular-nums;
+}
+.signal-neighbor-extra { grid-area: extra; display: grid; gap: 2px; text-align: end; }
+.signal-neighbor-level { grid-area: level; min-inline-size: 0; }
+.signal-neighbor-level strong { font-size: .875rem; }
+.signal-neighbor-bars { grid-area: bars; display: flex; align-items: end; gap: 2px; block-size: .85rem; }
+.signal-neighbor-bars i { inline-size: 2px; border-radius: 3px; background: var(--signal-track); }
+.signal-neighbor-bars i:nth-child(1) { block-size: 25%; }
+.signal-neighbor-bars i:nth-child(2) { block-size: 50%; }
+.signal-neighbor-bars i:nth-child(3) { block-size: 75%; }
+.signal-neighbor-bars i:nth-child(4) { block-size: 100%; }
+.signal-neighbor-bars i[data-active] { background: var(--signal-strength); }
+.signal-neighbors .signal-lock-link { justify-self: stretch; padding: 4px 6px; font-size: .75rem; text-decoration: none; }
+.signal-empty { display: flex; align-items: center; gap: 10px; color: var(--secondary); padding-block: var(--signal-pad); font-size: .875rem; }
+.signal-empty-icon { display: inline-grid; place-items: center; color: var(--tertiary); flex: none; }
+.signal-empty .hint { margin-block-start: 3px; }
+.signal-carrier-summary { color: var(--secondary); font-size: .75rem; font-weight: 500; text-align: end; }
+.signal-workspace .signal-table-viewport { padding: 5px var(--signal-pad); }
+.signal-workspace .signal-table-viewport > .hint { padding-block: 7px; }
+.signal-matrix { inline-size: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.signal-matrix :is(th,td) { text-align: start; padding: 8px; border-block-start: 1px solid var(--rule); overflow-wrap: anywhere; }
+.signal-matrix thead th { border-block-start: 0; }
+.signal-matrix :is(thead,.signal-column-label) { color: var(--secondary); font-size: .75rem; }
+.signal-band-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 6px; }
+.signal-band-value small { color: var(--secondary); }
+.signal-column-label { display: none; }
+@media (hover:hover) {
+  .signal-cell-options button[aria-pressed="false"]:hover,
+  .signal-workspace :is(.signal-current-lock,.signal-lock-link):hover { background: var(--interaction-hover); }
+}
+@container (min-width: 64rem) and (min-width: 1024px) {
+  .signal-cell-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    align-items: stretch;
+    gap: 18px 20px;
+  }
+  .signal-cell-grid > section { display: flex; flex-direction: column; min-inline-size: 0; }
+  .signal-serving-card, .signal-neighbors { flex: 1; display: flex; flex-direction: column; }
+  .signal-neighbors { min-block-size: 18rem; }
+  .signal-empty { flex: 1; place-content: center; justify-items: center; display: grid; text-align: center; }
+  .signal-empty-icon { width: 36px; height: 36px; border-radius: var(--control-radius); background: var(--field); }
+  .signal-parameters { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding-block: 14px; gap: 12px; }
+  .signal-parameters > div { display: grid; justify-content: start; gap: 4px; padding: 0; border: 0; }
+  .signal-parameters dd { font-weight: 620; }
+  .signal-cell-grid .signal-serving-footer { margin-block-start: auto; padding-block-start: 12px; }
+  .signal-serving-actions :is(.signal-current-lock,.signal-manual-lock) { padding-inline: 14px; }
+  .signal-neighbor-list {
+    flex: 1;
+    contain: size;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+    padding-inline-end: 8px;
+    margin-inline-end: -8px;
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb,var(--secondary) 58%,transparent) transparent;
+  }
+  .signal-neighbor-list:focus-visible { outline-offset: -2px; }
+  .signal-subscription .signal-parameters { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@container (max-width: 44rem) {
+  .signal-metrics, .signal-facts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container (max-width: 29rem) {
+  .signal-hero { grid-template-columns: minmax(0,1fr) auto; }
+  .signal-provenance { grid-row: 2; grid-column: 1 / -1; text-align: start; }
+  .signal-provenance:empty { display: none; }
+  .signal-hero-actions { grid-column:2; grid-row:1; }
+  .signal-hero-actions .btn { font-size:0; gap:0; padding-inline:8px; }
+  .signal-hero-actions .icon { inline-size:17px; block-size:17px; }
+  .signal-reading { padding: 11px; }
+  .signal-neighbor-card { column-gap: 8px; }
+  .signal-neighbor-quality {
+    grid-template-columns: auto minmax(0,4.5rem);
+    grid-template-areas: 'bars level' 'bars extra';
+    column-gap: 6px;
+  }
+  .signal-neighbor-extra { text-align: start; }
+  .signal-neighbor-quality :is(.signal-neighbor-extra,.signal-neighbor-meta) { font-size: .6875rem; }
+  .signal-matrix, .signal-matrix tbody { display: block; }
+  .signal-matrix thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .signal-matrix tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 8px; padding: 8px 0; border-block-start: 1px solid var(--rule); }
+  .signal-matrix tbody > tr:first-child { border-block-start: 0; }
+  .signal-matrix :is(th,td) { border: 0; padding: 0; }
+  .signal-column-label { display: block; }
+}
+@container (max-width: 20rem) {
+  .signal-neighbor-cell .signal-mark { display: none; }
+  .signal-neighbor-cell .signal-band { padding-inline: 5px; }
+  .signal-neighbor-cell .signal-neighbor-meta { font-size: .6875rem; }
+  .signal-serving-actions .btn { padding-inline: 6px; gap: 5px; font-size: .875rem; }
+}
+@container (max-width: 12rem) {
+  .signal-number { font-size: 1.5rem; }
+  .signal-serving-actions { grid-template-columns: minmax(0,1fr); }
+  .signal-neighbor-card { grid-template-columns: minmax(0,1fr) auto; }
+  .signal-neighbor-list:not(:has(.signal-lock-link)) .signal-neighbor-card { grid-template-columns: minmax(0,1fr); }
+  .signal-neighbor-cell { grid-column: 1 / -1; }
+}
+
+dialog .lock-choice { display: flex; align-items: center; gap: 10px; margin-block: 16px; color: var(--ink); font-weight: 500; font-size: .9375rem; cursor: pointer; }
+dialog .lock-choice input[type="checkbox"]:checked { background: var(--accent); border-color: var(--accent); }
+dialog .lock-choice input[type="checkbox"]:checked::after { border-color: white; }
+.signal-serving-footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
+.signal-serving-footer .signal-serving-actions { margin: 0; }
+.signal-serving-footer .lock-retention, .lock-toolbar-actions .lock-retention { margin: 0; line-height: 1.5; }
+.signal-serving-footer .lock-retention { margin-inline-start: auto; text-align: end; }
+.lock-toolbar-actions .lock-retention { margin-inline-end: 8px; }
+@media (max-width: 580px) {
+  .signal-serving-footer .signal-serving-actions, .lock-toolbar-actions .lock-retention { flex-basis: 100%; }
+  .lock-toolbar-actions .lock-retention { text-align: end; margin: 0; }
+}
+
+.signal-subscription .signal-parameters > div { align-content:start; }
+.signal-subscription .signal-parameters dd details > summary {
+  width:fit-content; min-width:44px; min-height:0; padding:0; gap:4px;
+  font-weight:inherit; line-height:inherit; border-radius:4px;
+}
+.signal-subscription .signal-parameters dd details > summary::before { order:1; width:13px; height:13px; }
+.signal-subscription .signal-parameters dd details > summary::after { content:""; position:absolute; inset:-10px 0; }
+.signal-subscription details small { display:block; margin-top:8px; color:var(--secondary); font-weight:400; }

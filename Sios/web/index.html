@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="sios-profile" content="openwrt">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <script src="./theme-init.js?v=1"></script>
+  <title>Sios · 网络面板</title>
+  <link rel="icon" href="./brand/logo-light.png?v=1.0.0-37" type="image/png" media="(prefers-color-scheme: light)">
+  <link rel="icon" href="./brand/logo-dark.png?v=1.0.0-37" type="image/png" media="(prefers-color-scheme: dark)">
+  <link rel="stylesheet" href="./styles.css?v=1.1.6">
+  <link rel="stylesheet" href="./design.css?v=1.1.6">
+  <link rel="stylesheet" href="./settings.css?v=1.1.6">
+  <link rel="stylesheet" href="./flow-acceleration.css?v=1.1.6">
+  <link rel="stylesheet" href="./first-use.css?v=1.1.6">
+  <link rel="stylesheet" href="./system-directory.css?v=1.1.3.19">
+  <link rel="stylesheet" href="./directory-layout.css?v=1.0.6.78">
+  <link rel="stylesheet" href="./cellular-signal.css?v=1.1.3.11">
+  <link rel="stylesheet" href="./sms.css?v=1.1.3.19">
+  <link rel="stylesheet" href="./motion.css?v=1.0.6.77">
+  <link rel="stylesheet" href="./notifications.css?v=1.1.6">
+  <script src="./vendor/gsap/gsap.min.js?v=3.15.1"></script>
+  <link rel="stylesheet" href="./system-software.css?v=1.1.2.2">
+  <link rel="stylesheet" href="./agent.css?v=1.1.2.13">
+  <link rel="stylesheet" href="./dialogs.css?v=1.1.3.20">
+  <link rel="stylesheet" href="./topology.css">
+  <link rel="stylesheet" href="./photonicat.css">
+  <script type="module" src="./app.js?v=1.1.6"></script>
+</head>
+<body>
+  <a class="skip" href="#main">跳至内容</a>
+  <div id="app"><main class="sios-startup">
+    <div class="sios-startup-brand" role="status" aria-label="正在加载 Sios 网络面板">
+      <span class="app-icon" aria-hidden="true"><span class="brand-logo">
+        <img class="logo-light" src="./brand/logo-light.svg?v=1.0.0-37" alt="" width="532" height="479">
+        <img class="logo-dark" src="./brand/logo-dark.svg?v=1.0.0-37" alt="" width="532" height="479">
+      </span></span>
+      <strong>Sios</strong>
+      <span class="sios-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+    </div>
+    <div class="sios-startup-help">加载时间较长，<a href="./index.html?retry=1">重新加载</a></div>
+  </main></div>
+  <footer class="app-footer" aria-label="版本与作者"><span>Sios · SlAlot</span></footer>
+  <div class="toast" id="notice" role="status" aria-live="polite" hidden></div>
+  <noscript>请启用 JavaScript，或通过本机管理地址的 8080 端口进入 LuCI。</noscript>
+</body>
+</html>

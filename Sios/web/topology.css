@@ -1,0 +1,316 @@
+.airmap-view { position: relative; isolation: isolate; }
+.airmap-intro {
+  position: absolute;
+  left: var(--hub-x,50%);
+  top: var(--hub-y,76px);
+  z-index: 2;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  translate: -50% -50%;
+  color: var(--ink);
+  font-size: 1.65rem;
+  font-weight: 710;
+  letter-spacing: -.05em;
+  line-height: 1;
+  pointer-events: none;
+}
+.airmap-intro-stroke {
+  width: 20px;
+  height: 1px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+.airmap { display: grid; gap: 20px; min-width: 0; }
+.airmap-graph.summary-card { padding: 14px var(--summary-inset); }
+.airmap button { color: inherit; text-align: start; cursor: pointer; }
+.airmap-routing { display: grid; min-width: 0; }
+.airmap-policy-fold { display: flow-root; }
+.airmap-policy-details { margin-block-start: 12px; }
+.airmap-policies { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.airmap-policy-button {
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr) auto auto;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 16px;
+  font: inherit;
+}
+.airmap-policy-button .connection-icon { color: var(--accent); }
+.airmap-policy-button[aria-expanded="true"] { background: var(--field); }
+.airmap-policy-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.airmap-policy-button > .glyph-chevron-right { rotate: 90deg; width: 12px; }
+.airmap-policy-button[aria-expanded="true"] > .glyph-chevron-right { rotate: -90deg; }
+.airmap-policy-copy { display: grid; gap: 3px; min-width: 0; }
+.airmap-policy-state {
+  color: var(--secondary);
+  font-size: .75rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.airmap-policy-button[data-active] .airmap-policy-state { color: var(--good); }
+.airmap-policy-details > .group { padding: 2px var(--summary-inset,20px); }
+.airmap-policy-details .status-list { margin: 0; }
+.airmap-node, .airmap-cpe { min-width: 0; border: 0; border-radius: 10px; background: transparent; font: inherit; }
+.airmap-node-icon { display: grid; flex: none; place-items: center; color: var(--accent); }
+.airmap-node-icon .icon { width: 19px; height: 19px; }
+.airmap-node[data-inspect="modem5g"] .airmap-node-icon { color: var(--good); }
+.airmap-node-head > .glyph-chevron-right { flex: none; width: 12px; height: 12px; color: var(--secondary); }
+.airmap :is(.airmap-node-head,.airmap-device-name) > .glyph-check {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
+}
+.airmap-stage {
+  --wire-gap: clamp(14px,1.6vw,21px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(134px,148px) minmax(0,1fr);
+  align-items: stretch;
+  column-gap: var(--wire-gap);
+  padding-block: 0;
+}
+.airmap-lane {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-width: 0;
+  gap: 6px;
+}
+.airmap-lane h2 { margin: 0; padding-inline: 8px; color: var(--secondary); font-size: var(--text-caption); font-weight: 600; }
+.airmap-links {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: var(--wire-opacity,1);
+  pointer-events: none;
+}
+.airmap-links path {
+  --link-neutral: color-mix(in srgb,var(--secondary) 42%,var(--paper));
+  --link-ink: var(--link-neutral);
+  fill: none;
+  stroke: var(--link-ink);
+  stroke-width: 1.5px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.airmap-links .airmap-link-trunk { --link-ink: color-mix(in srgb,var(--accent) 78%,var(--paper)); }
+.airmap-links .airmap-link-trunk[data-side="left"] { --link-ink: var(--good); }
+.airmap-link-branch[data-tone="active"] { --link-ink: var(--good); }
+.airmap-link-branch[data-tone="backup"] { --link-ink: var(--accent); }
+.airmap-link-branch[data-tone="connected"] { --link-ink: color-mix(in srgb,var(--accent) 78%,var(--paper)); }
+.airmap-link-branch:is([data-tone="idle"],[data-tone="down"],[data-tone="unknown"]) { stroke-dasharray: 2 4; }
+[data-readings-stale] .airmap .airmap-link-branch[data-tone] {
+  --link-ink: var(--link-neutral);
+  stroke-dasharray: 2 4;
+}
+.airmap-nodes {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 5px;
+}
+.airmap-node {
+  display: grid;
+  position: relative;
+  gap: 4px;
+  width: 100%;
+  padding: 8px;
+  min-height: 46px;
+  transition: background-color .18s ease;
+}
+.airmap-node + .airmap-node::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  inset-inline: 36px 8px;
+  border-top: 1px solid var(--rule);
+  pointer-events: none;
+}
+.airmap-node-head { display: grid; grid-template-columns: 19px minmax(0,1fr) auto 12px; align-items: center; gap: 9px; min-width: 0; }
+.airmap-node-head strong { font-size: .91rem; font-weight: 620; line-height: 1.3; overflow-wrap: anywhere; }
+.airmap-node-head .airmap-state { justify-self: end; text-align: end; max-width: clamp(4.3rem,10vw,8.5rem); }
+.airmap-state { flex: none; color: var(--secondary); font-size: .75rem; line-height: 1.3; overflow-wrap: anywhere; }
+.airmap-state:is([data-tone="active"],[data-tone="connected"]) { color: var(--good); }
+.airmap-state[data-tone="backup"] { color: var(--accent); }
+.airmap-node-sub { margin-inline-start: 28px; color: var(--secondary); font-size: .8rem; overflow-wrap: anywhere; }
+.airmap-signal {
+  display: grid;
+  grid-template-columns: repeat(3,minmax(0,1fr));
+  gap: 4px 7px;
+  margin-inline-start: 28px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+  font-variant-numeric: tabular-nums;
+}
+.airmap-signal div { display: grid; gap: 2px; }
+.airmap-signal span { color: var(--secondary); font-size: .69rem; }
+.airmap-signal strong { font-size: .81rem; white-space: nowrap; }
+.airmap-pills { display: flex; flex-wrap: wrap; gap: 3px 9px; margin-inline-start: 28px; }
+.airmap-pills > span { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px; color: var(--secondary); font-size: .77rem; }
+.airmap-pills > span[data-tone="connected"], .airmap-pills > span[data-tone="active"] { color: var(--good); }
+.airmap-pills > span[data-tone="backup"] { color: var(--accent); }
+.airmap-pills b { font-weight: 590; }
+
+.airmap-core { --product-width: 64px; --product-height: 126px; position: relative; display: grid; align-self: center; justify-items: center; align-content: center; gap: 6px; }
+.airmap-cpe {
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px;
+}
+.airmap-portrait {
+  position: relative;
+  display: block;
+  isolation: isolate;
+}
+.airmap-portrait::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 50% auto auto 50%;
+  inline-size: calc(var(--product-width) + 59px);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: radial-gradient(circle closest-side,
+    color-mix(in srgb,var(--accent) 22%,transparent) 36%,
+    color-mix(in srgb,var(--accent) 10%,transparent) 70%, transparent 100%);
+  opacity: var(--portrait-halo-opacity,1);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .airmap-portrait::before { animation: airmap-portrait-breathe 5.8s ease-in-out infinite alternate; }
+}
+@keyframes airmap-portrait-breathe {
+  from { opacity: calc(.76 * var(--portrait-halo-opacity,1)); transform: scale(.96); }
+  to { opacity: var(--portrait-halo-opacity,1); transform: scale(1.04); }
+}
+.airmap-product { display: block; width: var(--product-width); height: var(--product-height); flex: none; object-fit: contain; }
+.airmap-device-name { display: flex; align-items: center; justify-content: center; gap: 4px; text-align: center; font-size: .85rem; overflow-wrap: anywhere; }
+.airmap-temps { display: flex; gap: 15px; max-width: 100%; }
+.airmap-temps div { display: grid; gap: 2px; text-align: center; }
+.airmap-temps span { color: var(--secondary); font-size: .75rem; white-space: nowrap; }
+.airmap-temps strong { font-size: .9rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.airmap-inspector { scroll-margin-top: 100px; }
+.airmap-inspect-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.airmap-inspect-head h2 { margin: 0; overflow-wrap: anywhere; }
+.airmap-inspect-head a { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; font-size: .82rem; flex: none; }
+.airmap-inspect-head a .icon { width: 12px; height: 12px; }
+.airmap-inspector > .group { padding: 2px var(--summary-inset,20px); }
+.airmap-inspector .status-list { margin: 0; }
+.airmap-inspector .status-list dt { flex: none; color: var(--secondary); font-size: .83rem; }
+.airmap-inspector .status-list dd { font-size: .88rem; }
+@media (hover:hover) {
+  .airmap :is(.airmap-node,.airmap-cpe):hover:not([aria-pressed="true"]) { background: var(--field); }
+  .airmap-policy-button:hover:not([aria-expanded="true"]) { background: var(--hover); }
+}
+@media (max-width: 940px) {
+  .airmap-stage { --wire-gap: 14px; }
+}
+@media (max-width: 740px) {
+  .airmap-graph.summary-card { padding: 0; background: transparent; box-shadow: none; }
+  .airmap-stage { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding-block: 0; }
+  .airmap-core, .airmap-lane {
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+  }
+  .airmap-core {
+    --product-width: 40px;
+    --product-height: 78px;
+    grid-row: 1;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0,1fr) auto;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 15px;
+  }
+  .airmap-cpe { grid-template-columns: 40px minmax(0,1fr); gap: 10px; justify-self: start; align-items: center; justify-items: start; }
+  .airmap-portrait::before { inline-size: calc(var(--product-width) + 24px); }
+  .airmap-lane { gap: 0; }
+  .airmap-lane h2 {
+    padding: 10px 15px;
+    color: var(--ink);
+    border-bottom: 1px solid var(--rule);
+    font-weight: 650;
+  }
+  .airmap-nodes { padding: 4px 7px; }
+  .airmap-node + .airmap-node::after { inset-inline: 8px; }
+  .airmap-intro { gap: 5px; font-size: 1.05rem; }
+  .airmap-intro-stroke { width: 14px; }
+  .airmap-device-name { text-align: start; }
+  .airmap-links { display: none; }
+  .airmap :is(.airmap-inspector,.airmap-policy-details) .paired-details { grid-template-columns: minmax(0,1fr); }
+  .airmap :is(.airmap-inspector,.airmap-policy-details) .paired-details::before { display: none; }
+  .airmap :is(.airmap-inspector,.airmap-policy-details) .paired-details > :nth-child(2) { border-top: 1px solid var(--rule); }
+}
+@media (max-width: 510px) {
+  .airmap { gap: 16px; }
+  .airmap-inspector > .group { padding-inline: 16px; }
+  .airmap-policies { gap: 8px; }
+  .airmap-policy-button {
+    grid-template-columns: auto minmax(0,1fr) auto;
+    grid-template-areas: "symbol title caret" "state state state" "caption caption caption";
+    gap: 5px 6px;
+    align-content: start;
+    padding: 10px 9px;
+  }
+  .airmap-policy-button .connection-icon { grid-area: symbol; }
+  .airmap-policy-copy { display: contents; }
+  .airmap-policy-copy strong { grid-area: title; }
+  .airmap-policy-copy small { grid-area: caption; }
+  .airmap-policy-state { grid-area: state; }
+  .airmap-policy-button > .glyph-chevron-right { grid-area: caret; }
+  .airmap-policy-details > .group { padding-inline: 16px; }
+  .airmap-stage { grid-template-columns: minmax(0,1fr); }
+  .airmap-core { gap: 6px; padding-inline: 12px; }
+  .airmap-temps { display: grid; grid-template-columns: max-content max-content; column-gap: 6px; row-gap: 5px; align-items: baseline; }
+  .airmap-temps div { display: contents; }
+  .airmap-temps strong { text-align: end; }
+  .airmap-node { padding-block: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .airmap-node { transition: none; } .airmap-intro { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .airmap-policy-button > .glyph-chevron-right { transition: rotate var(--motion-switch) var(--feedback-ease); }
+}
+
+.airmap .airmap-routing[hidden] {display:none}
+.airmap-policies > :only-child {grid-column:1/-1}
+.airmap-portrait[data-render="default"] .airmap-product {width:clamp(48px,8vw,94px);height:auto}
+.airmap-portrait[data-render="default"]::before {display:none}
+/* Transparent Photonicat product render from photonicat.cn, keep the alpha channel in both themes. */
+.airmap-core .airmap-portrait[data-render="photonicat"] {
+  width: min(124px, 100%);
+  border-radius: 12px;
+  background: transparent;
+  padding: 7px;
+  box-sizing: border-box;
+  box-shadow: none;
+}
+.airmap-core .airmap-portrait[data-render="photonicat"]::before { display: none; }
+.airmap-portrait[data-render="photonicat"] .airmap-product {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1498 / 960;
+  /* The 1498 × 960 render includes a pale floor reflection below the chassis. */
+  clip-path: polygon(
+    2.05% 30%, 2.35% 28.7%, 3.15% 27.45%, 33.9% 3.35%, 34.5% 3.45%,
+    98.45% 53.65%, 98.92% 54.65%, 98.92% 70.7%, 98.65% 72.2%,
+    98.05% 73.35%, 67.1% 97.35%, 66.45% 97.65%, 65.9% 97.2%,
+    2.7% 47.4%, 2.05% 46.15%
+  );
+}
+:root[data-palette="dark"] .airmap-portrait[data-render="photonicat"] .airmap-product {
+  filter: brightness(1.32) contrast(.96);
+}
+@media (max-width:740px) {
+  .airmap-core .airmap-cpe { grid-template-columns: clamp(60px,18vw,94px) minmax(0,1fr); gap: 8px; }
+  .airmap-core .airmap-portrait[data-render="photonicat"] { padding: 4px; border-radius: 8px; }
+}

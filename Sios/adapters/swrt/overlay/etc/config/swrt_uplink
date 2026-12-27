@@ -1,0 +1,2 @@
+config uplink 'main'
+    option port_mode 'wan'

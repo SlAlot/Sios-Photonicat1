@@ -1,0 +1,5 @@
+{
+  "methods": ["signaling_status", "signaling_packets", "signaling_start", "signaling_stop", "signaling_renegotiate", "signaling_clear"],
+  "features": [],
+  "kinds": []
+}

@@ -1,0 +1,11 @@
+# dnsmasq's OpenWrt hook is sourced by the DHCP hotplug handler.
+case "$ACTION" in
+    add|update)
+        [ -z "${DNSMASQ_DATA_MISSING:-}" ] && [ -n "${DNSMASQ_INTERFACE:-}" ] &&
+            [ -n "${DNSMASQ_REQUESTED_OPTIONS:-}${DNSMASQ_VENDOR_CLASS:-}" ] || return 0
+        ;;
+    remove) ;;
+    *) return 0 ;;
+esac
+[ -x /usr/libexec/rpcd/sios ] || return 0
+/usr/libexec/rpcd/sios observe-dhcp-client >/dev/null

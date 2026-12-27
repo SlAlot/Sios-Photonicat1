@@ -1,0 +1,134 @@
+{
+  "version": "1.1.5",
+  "wlmb_available": true,
+  "board": {
+    "model": "OpenWrt Demo",
+    "hostname": "Sios",
+    "release": {
+      "version": "1.1.5"
+    }
+  },
+  "system": {
+    "rates": {
+      "downloadBytesPerSecond": 115002,
+      "uploadBytesPerSecond": 1024
+    },
+    "cpu": 7,
+    "memory": {
+      "usedPercent": 33
+    },
+    "temperature": 51,
+    "uptime": 69547,
+    "traffic": {
+      "todayBytes": 123456789,
+      "monthBytes": 38483848399
+    }
+  },
+  "radio": {
+    "temperature": 57,
+    "operator": "中国移动",
+    "model": "5G Modem",
+    "serving": [
+      {
+        "rat": "NR",
+        "networkMode": "NR5G-SA",
+        "band": "n78",
+        "channel": 627264,
+        "dlBandwidthMHz": 100,
+        "rsrp": -86,
+        "rsrq": -11,
+        "sinr": 12,
+        "pci": 432,
+        "tac": "811802",
+        "cellId": "811501bfa"
+      }
+    ],
+    "carriers": [
+      {
+        "rat": "NR",
+        "role": "pcc",
+        "band": "n78",
+        "channel": 627264,
+        "dlBandwidthMHz": 100
+      },
+      {
+        "rat": "NR",
+        "role": "scc",
+        "band": "n41",
+        "channel": 520002,
+        "dlBandwidthMHz": 80,
+        "active": true
+      },
+      {
+        "rat": "NR",
+        "role": "scc",
+        "band": "n28",
+        "channel": 155000,
+        "dlBandwidthMHz": 30,
+        "active": false
+      }
+    ]
+  },
+  "routes": {
+    "ipv4": "wwan0",
+    "ipv6": "wwan0"
+  },
+  "uplink": {
+    "port_mode": "wan",
+    "running_port_mode": "wan",
+    "role": "wan",
+    "carrier": false,
+    "mode": "usb"
+  },
+  "wan": {
+    "protocol": "dhcp",
+    "up": false,
+    "device": "wan"
+  },
+  "lan": {
+    "wireless": [
+      {
+        "band": "2g",
+        "active": true,
+        "ssid": "Sios-2G"
+      },
+      {
+        "band": "5g",
+        "active": true,
+        "ssid": "Sios-5G"
+      },
+      {
+        "band": "6g",
+        "ssid": "Sios-6G",
+        "active": true
+      }
+    ],
+    "ports": [
+      {
+        "name": "lan1",
+        "label": "LAN 1",
+        "carrier": true,
+        "speedMbps": 1000
+      },
+      {
+        "name": "wan",
+        "label": "WAN / LAN",
+        "carrier": false
+      }
+    ],
+    "devices": [
+      {
+        "name": "办公电脑",
+        "ip": "192.168.17.88",
+        "mac": "00:00:5e:00:53:02",
+        "online": true,
+        "type": "有线"
+      },
+      {
+        "type": "WiFi"
+      }
+    ]
+  },
+  "setup_step": 0,
+  "status_provider": "openwrt"
+}

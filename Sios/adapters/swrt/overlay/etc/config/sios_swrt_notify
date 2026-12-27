@@ -1,0 +1,2 @@
+config hardware 'settings'
+	option notify_enabled '1'
