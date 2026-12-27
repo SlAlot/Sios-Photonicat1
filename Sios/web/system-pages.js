@@ -56,6 +56,42 @@ let installPolicy=null; // Explicit choice for this image in this signed-in tab 
 const otaLabels = {idle:'待检查',checking:'正在检查',available:'发现新版本',current:'已是最新版本',
   downloading:'正在下载',verifying:'正在校验',ready:'准备就绪',preparing:'正在准备',installing:'正在安装',failed:'更新失败'};
 
+function communityLinks() {
+  const codes=[
+    ['QQ 进群','sios-group.jpg','使用 QQ 扫码加入 Sios 交流群'],
+    ['微信赞赏','sios-wechat.jpg','使用微信扫一扫，赞赏 Sios 作者'],
+    ['支付宝赞赏','sios-alipay.png','使用支付宝扫一扫，赞赏 Sios 作者']
+  ];
+  function show(index) {
+    const dialog=el('dialog',{class:'sios-codes','aria-label':'Sios 作者赞赏与进群'});
+    const image=el('img',{width:990,height:1153});
+    const tabs=codes.map(([label],i)=>el('button',{type:'button',onclick:()=>selectCode(i)},label));
+    function selectCode(i){
+      const [,file,alt]=codes[i];
+      image.alt=alt;
+      image.src='./'+file;
+      tabs.forEach((tab,j)=>tab.setAttribute('aria-pressed',String(i===j)));
+    }
+    selectCode(index);
+    dialog.append(el('div',{class:'dialog-frame'},
+      el('header',{class:'dialog-header'},el('h2',{},'Sios · SlAlot'),
+        el('button',{type:'button',onclick:()=>dialog.close()},'关闭')),
+      el('div',{class:'dialog-body'},
+        el('div',{class:'code-options',role:'group','aria-label':'选择二维码'},tabs),image)));
+    const close=()=>dialog.close();
+    dialog.addEventListener('close',()=>{
+      window.removeEventListener('hashchange',close);
+      dialog.remove();
+    },{once:true});
+    window.addEventListener('hashchange',close);
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+  return el('div',{class:'community-links'},
+    el('button',{type:'button','aria-haspopup':'dialog',onclick:()=>show(1)},'Sios 作者赞赏码'),
+    el('button',{type:'button','aria-haspopup':'dialog',onclick:()=>show(0)},'进群二维码'));
+}
+
 function deviceIdentity(data) {
   const raw = {missing:'未找到 raw1 分区',empty:'raw1 分区为空',
     unreadable:'无法读取 raw1 分区',no_identity:'raw1 分区无有效的设备标识'};
@@ -73,7 +109,7 @@ function system(data,details,route) {
     card('设备信息',statusList([['型号',data?.board?.model || '—'],['主机名',data?.board?.hostname || '—'],
       ['系统',data?.firmware_version || data?.board?.release?.description || '—'],['内核',data?.board?.kernel || '—'],
       ['Sios 版本',data?.version || '—'],['Sios 构建版本',build()],
-      ['作者','SlAlot'],['项目',el('a',{href:'https://github.com/SlAlot/Sios-Photonicat1'},'Sios-Photonicat1')]])),
+      ['Sios-QQ交流群','1065992044'],['作者','SlAlot'],['作者邮箱',el('a',{href:'mailto:737646318@qq.com',class:'about-email'},'737646318@qq.com')]]),communityLinks()),
     !feature('swrt') && supports('device_identity') ? deviceIdentity(details?.data) : null,
     card('运行状态',statusList([
       ['处理器',rollingReading(el,percent(data?.system?.cpu))],['内存',rollingReading(el,percent(data?.system?.memory?.usedPercent))],

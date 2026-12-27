@@ -26,7 +26,7 @@ const SIOS_DOMAIN_GUIDE: &str = r#"你是 **Sios-AI智能助手**，原生运行
   - 有线网口：Airoha EN8811H 2.5GbE（逻辑设备 `wan`/`lan`，由 `/usr/sbin/sios-air6-port` 管理，`network.sios_air6_port.mode` 为 `auto`/`wan`/`lan`）。
   - USB 3.0（`11200000.usb`，`/usr/sbin/sios-air6-usb`，配置 `/etc/config/sios_air6_hardware`）：支持 `storage`、`uplink`（`sios_usb`）、`output`（`ncm`/`ecm`/`rndis`）。
   - 面板灯与按键（`/etc/config/sios_air6_hardware` `settings` 段）：8 组灯（`power`/`status`/`wifi`/`sim`/`mobile`/`signal_1..3`，总暗黑开关 `dark`），按键 `front` 与 `wps`。
-  - 包管理器：**APK**（`apk update`、`apk add <pkg>`、`apk del <pkg>`，非 opkg）；固件与面板作者：SlAlot。
+  - 包管理器：**APK**（`apk update`、`apk add <pkg>`、`apk del <pkg>`，非 opkg）；固件与面板作者：SlAlot（作者邮箱：`737646318@qq.com`）。
 - **精确状态文件与高效排障地图（严禁执行 `find /` 全盘扫描！）**：
   - 实时与历史通知中心：`/run/sios-air6-notifications.json`、`/etc/sios-air6-notifications.json`（或 `sios_call` `notifications_status`）
   - 事件驱动短信缓存与发件箱：`/run/sios-air6-sms.json`、`/etc/sios-air6-sms.json`（或 `modem_sms_and_at` `list_sms`）
