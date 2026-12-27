@@ -13,6 +13,8 @@ with server(readonly=False) as srv, sync_playwright() as p:
         dict(id='r'+band,band=band,mode=mode,channel='auto',modes={mode:['auto','1' if band=='2g' else '36'],('HE40' if band=='2g' else 'VHT80'):['auto','6' if band=='2g' else '149']})
         for band,mode in [('2g','HE20'),('5g','VHT40')]])
     data['overview']['wifi_bands']=dict(enabled=False,supported=True,known=True)
+    data['wifi_power']=dict(allowed=True,revision='power-only',profiles=[
+        dict(row,config_revision='power-only') for row in rows])
     data['wireless']=rows
     data['overview']['lan']['wireless']=rows
     Thread(target=srv.serve_forever,daemon=True).start()
@@ -40,6 +42,17 @@ with server(readonly=False) as srv, sync_playwright() as p:
                 assert form.locator('select[name=enabled]').is_enabled()
                 assert page.locator('select[name=standard]').input_value()==('HE' if i==0 else 'VHT')
                 assert page.locator('select[name=channel]').is_enabled()
+                for on in (False,True):
+                    for profile in data['wifi_power']['profiles']:
+                        profile['config_revision']=data['wifi_power']['revision']
+                    switch=form.locator('select[name=enabled]')
+                    switch.select_option(str(on).lower(),force=True)
+                    form.get_by_role('button',name='应用',exact=True).click()
+                    page.get_by_text('已读回无线配置。',exact=True).wait_for(state='attached')
+                    assert row['enabled']==on and rows[1-i]['enabled'] and not errors,errors
+                    page.reload()
+                    assert switch.input_value()==str(on).lower()
+                print('PASS power off/on',width,row['band'])
                 name='Test-'+row['band']+'-'+str(width)
                 ssid.fill(name)
                 form.locator('select[name=security]').select_option('psk2',force=True)

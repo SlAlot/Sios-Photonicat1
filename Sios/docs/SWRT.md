@@ -1,4 +1,4 @@
-# Sios 1.1.7 · 光影猫一代
+# Sios 1.1.6 · 光影猫一代
 
 适用于 Photonicat 1（ariaboard,photonicat，RK3568）与 SWRT 2.3。设备接入、前端和电池 API 见 [通用指南](DEVICE-PORT.md)。
 
@@ -76,7 +76,7 @@ bash tools/swrt-platform/build.sh "$SWRT_FIRMWARE" "$ARCHIVES" "$SWRT_PLATFORM"
 # 分别指定上表输入后执行。脚本不会覆盖旧输出
 export SWRT_FS=squashfs
 bash tools/build-swrt.sh
-(cd out && sha256sum -c "Sios-1.1.7-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
+(cd out && sha256sum -c "Sios-1.1.6-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
 ```
 
 用新镜像解出的根目录作为 ROOTFS，使用 qemu-aarch64-static、Node.js 和隔离网络命名空间检查驱动和脚本。聚合测试要求宿主机支持 iptables-nft。硬件验收须另外验证 USB 供电、重启、真实换卡、真实双线流量、Wi-Fi 与恢复入口。

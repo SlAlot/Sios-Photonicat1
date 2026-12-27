@@ -22,10 +22,10 @@ def patch(root,out,engine):
         change('etc/hotplug.d/'+hook,qmodem.skip_external_events)
         run('sh','-n',out/'etc/hotplug.d'/hook)
     change('usr/libexec/swrt-upgrade',upgrade.adapt)
-    change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version='1.1.7',base_commit=json.loads(s)['commit']))+'\n')
+    change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version='1.1.6',base_commit=json.loads(s)['commit']))+'\n')
     change('www/luci-static/resources/view/system/swrt-upgrade.js',lambda s:s.replace('SlAlot/ImmortalWrt_Photonicat1','SlAlot/Sios-Photonicat1').replace('SWRT','Sios'))
-    change('www/luci-static/resources/view/status/include/10_system.js',lambda s:s.replace("(L.isObject(boardinfo.release)?boardinfo.release.description+' / ':'')+(luciversion||'')","'Sios-1.1.7'"))
-    change('etc/openwrt_release',lambda s:re.sub(r"(?m)^DISTRIB_DESCRIPTION=.*$", "DISTRIB_DESCRIPTION='Sios-1.1.7'",s))
+    change('www/luci-static/resources/view/status/include/10_system.js',lambda s:s.replace("(L.isObject(boardinfo.release)?boardinfo.release.description+' / ':'')+(luciversion||'')","'Sios-1.1.6'"))
+    change('etc/openwrt_release',lambda s:re.sub(r"(?m)^DISTRIB_DESCRIPTION=.*$", "DISTRIB_DESCRIPTION='Sios-1.1.6'",s))
     run('sh','-n',out/'usr/libexec/swrt-upgrade')
     f='usr/share/qmodem/modem_support.json'
     models=json.loads((root/f).read_text())

@@ -1,6 +1,6 @@
 [package]
 name = "sios"
-version = "1.1.7"
+version = "1.1.6"
 edition = "2024"
 publish = false
 

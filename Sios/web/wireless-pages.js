@@ -1005,7 +1005,20 @@ function wifiForm(row, peer, source, bandEditor) {
           return;
         }
         const payload=powerOnly ? {section:submitted.power_section,enabled:submitted.enabled} : submitted;
-        const revision=powerOnly ? chosen(row,peer).config_revision : row.config_revision||configRevision;
+        let revision=row.config_revision||configRevision;
+        if (powerOnly) {
+          // wifi_power versions only wireless. The normal editor versions all network packages.
+          const snapshot=await call('wifi_power');
+          const target=chosen(row,peer);
+          const current=snapshot?.profiles?.find(p=>p.section===target.section);
+          if (snapshot?.allowed!==true || !current || !current.config_revision ||
+              current.band!==target.band || current.radio_id!==target.radio_id ||
+              current.revision!==target.revision || current.enabled!==target.enabled || !allowPower(current)) {
+            status.textContent='无线配置或权限已变化，请刷新后再操作。';
+            return;
+          }
+          revision=current.config_revision;
+        }
         if(await configure(powerOnly?'wifi_power':'wifi',payload,revision,status)) {
           const fresh=await reconnect(read,{waiting:()=>{status.textContent='等待重新读取无线状态；不会重复提交。';}});
           if(!fresh){status.textContent='配置已写入，运行状态暂不可用，请恢复连接后检查。';return;}
@@ -1013,6 +1026,19 @@ function wifiForm(row, peer, source, bandEditor) {
           const next=rows.find(v=>v.section===row.section),other=peer?rows.find(v=>v.section===peer.section):null;
           if (bandEditor) bandEditor.radio = fresh.radio;
           const profile = chosen(next,other);
+          if (powerOnly) {
+            const actual=rows.find(p=>p.section===payload.section);
+            if (!actual || actual.enabled!==payload.enabled || actual.profile_enabled!==payload.enabled) {
+              unavailable=true; form.refreshAvailability();
+              status.textContent='启停状态未能核实，请刷新后检查。';
+              return;
+            }
+            if (!!next?.paired!==!!row.paired) {
+              acceptDraft(form,formRevision(actual,null));
+              if (form.isConnected) location.hash='#wifi';
+              return;
+            }
+          }
           if(!next||peer&&!other||!!next.paired!==!!row.paired||next.ssid!==submitted.ssid||next.security!==submitted.security||peer&&(other.ssid!==submitted.ssid||other.security!==submitted.security)||visibility.some(v=>(v.name==='broadcast'?next:other)?.broadcast!==submitted[v.name])
             || 'enabled' in submitted && profile.enabled !== submitted.enabled){
             unavailable=true;form.refreshAvailability();status.textContent='配置回读与提交内容不一致。请返回无线列表核对。';return;

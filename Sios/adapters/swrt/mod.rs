@@ -214,6 +214,47 @@ fn usb() -> Option<Vec<Value>> {
     }
     host.then_some(rows)
 }
+// netifd drops disabled APs from interfaces. Keep only LAN profiles on a present PHY.
+fn ap_bands(db: &Value, paths: &[std::path::PathBuf]) -> Vec<String> {
+    let mut bands = Vec::new();
+    for (_, ap) in db.as_object().into_iter().flatten() {
+        if ap[".type"] != "wifi-iface" || ap["mode"] != "ap"
+            || !(ap["network"] == "lan" || ap["network"] == json!(["lan"])) {
+            continue;
+        }
+        let Some(id) = ap["device"].as_str() else { continue };
+        let radio = &db[id];
+        let Some(band @ ("2g" | "5g" | "6g")) = radio["band"].as_str() else { continue };
+        let Some(path) = radio["path"].as_str().filter(|v| !v.is_empty()) else { continue };
+        if radio[".type"] == "wifi-device" && paths.iter().any(|p| p.ends_with(path))
+            && !bands.iter().any(|b| b == band) {
+            bands.push(band.to_owned());
+        }
+    }
+    bands
+}
+fn present_bands() -> Vec<String> {
+    let paths: Vec<_> = fs::read_dir("/sys/class/ieee80211").into_iter().flatten().flatten()
+        .filter_map(|p| fs::canonicalize(p.path().join("device")).ok()).collect();
+    let Ok(data) = call("uci", "get", json!({"config":"wireless"})) else {return Vec::new()};
+    ap_bands(&data["values"], &paths)
+}
+
+#[test]
+fn disabled_lan_ap_is_still_manageable() {
+    let db = json!({
+        "radio":{".type":"wifi-device","path":"bus/slot","band":"5g"},
+        "ap":{".type":"wifi-iface","mode":"ap","network":["lan"],"device":"radio","disabled":"1"}
+    });
+    assert_eq!(ap_bands(&db, &["/sys/devices/platform/bus/slot".into()]), ["5g"]);
+    assert!(ap_bands(&db, &[]).is_empty());
+    for (field,value) in [("mode","sta"), ("network","guest"),("device","missing")] {
+        let mut other=db.clone();
+        other["ap"][field]=json!(value);
+        assert!(ap_bands(&other, &["/sys/devices/platform/bus/slot".into()]).is_empty());
+    }
+}
+
 fn equipment(m: &str) -> bool {
     match m {
         "hardware_status" => usb().is_some() || power::read().is_ok(),
@@ -257,10 +298,10 @@ fn equipment(m: &str) -> bool {
         }
         "wifi_power" | "wifi_radios" | "wifi_share" | "guest" | "wireless" | "repeater"
         | "repeater_scan" => {
-            crate::device::handle("wireless", &json!({}), |_| false)
+            (!present_bands().is_empty() || crate::device::handle("wireless", &json!({}), |_| false)
                 .ok()
                 .is_some_and(|v| v.as_array().is_some_and(|a| !a.is_empty()))
-                && (!m.starts_with("repeater") || file("/usr/sbin/wpa_supplicant"))
+            ) && (!m.starts_with("repeater") || file("/usr/sbin/wpa_supplicant"))
         }
         "usb_tether" => usb().is_some() && file("/etc/hotplug.d/net/10-sios-usb"),
         "packages_list" | "packages_status" | "packages_action" | "plugins_list"
@@ -296,6 +337,10 @@ pub fn discover(profile: &mut Value, allowed: &[&str]) {
     let power = allowed.contains(&"hardware_status") && power::read().is_ok();
     let host = allowed.contains(&"hardware_status") && usb().is_some();
     let disk = host && file("/usr/libexec/swrt-disk-keepalive") && disk::read().is_ok();
+    if allowed.contains(&"wireless") && file(ENGINE) {
+        let bands=present_bands();
+        if !bands.is_empty() { profile["bands"]=json!(bands); }
+    }
     let wifi = file(ENGINE)
         && profile["bands"]
             .as_array()
