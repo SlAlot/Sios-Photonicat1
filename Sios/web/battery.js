@@ -72,9 +72,9 @@ export function powerPage(details,{call,apply,confirm,render}){
     group('pcat-schedule','开关机计划',el('div',{class:'settings-form'},field('电源模式',mode),ups,daily,actionRow(strategy))),
     group('pcat-calibrate','电池设置',el('div',{class:'settings-form'},field('额定容量（mAh）',capacity),
       hint('容量范围为 1000 至 20000 mAh。修改后需重新校准。'),
-      actionRow(save('保存容量','更改容量会重置满电基准。',()=>capacity.reportValidity()&&{action:'Capacity',mah:capacity.valueAsNumber},true)),
       hint('电池充满后，接通外部电源并确认原始读数达到 90%，再记录满电。'),
-      actionRow(full,p.reference?save('恢复原厂估算','将删除当前满电校准记录。',()=>({action:'Reset'})):null))),status);
+      actionRow(p.reference?save('恢复原厂估算','将删除当前满电校准记录。',()=>({action:'Reset'})):null,
+        el('div',{class:'battery-save-actions'},full,save('保存容量','更改容量会重置满电基准。',()=>capacity.reportValidity()&&{action:'Capacity',mah:capacity.valueAsNumber},true))))),status);
   screen.dataset.operation='power';
   return screen;
 }

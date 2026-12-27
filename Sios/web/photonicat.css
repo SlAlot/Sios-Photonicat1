@@ -47,3 +47,4 @@
 @media(prefers-reduced-motion:no-preference){
   .cell-fill {transition:clip-path .28s ease-out}
 }
+.battery-save-actions {display:flex;align-items:center;gap:8px;flex:none}

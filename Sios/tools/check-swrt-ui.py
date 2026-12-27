@@ -165,6 +165,15 @@ def check(browser,width,readonly):
                       const r=n.getBoundingClientRect(),i=n.firstElementChild.getBoundingClientRect();
                       return Math.abs(i.y+i.height/2-r.y-r.height/2)<1;
                     })''')
+                    full=page.get_by_role('button',name='记录满电',exact=True)
+                    cap=page.get_by_role('button',name='保存容量',exact=True)
+                    if readonly:
+                        assert not full.count() and not cap.count()
+                    else:
+                        left,right=full.bounding_box(),cap.bounding_box()
+                        assert left and right and abs(left['y']-right['y'])<1
+                        assert left['x']>=0 and left['x']+left['width']<right['x'] and right['x']+right['width']<=width
+                        assert full.is_disabled() and cap.is_enabled()
                     if not readonly and os.getenv('SWRT_PREVIEW'):
                         page.locator('.settings-page').first.screenshot(path=os.environ['SWRT_PREVIEW']+'power-'+str(width)+'.png')
                     save=page.get_by_role('button',name='保存电源策略')
