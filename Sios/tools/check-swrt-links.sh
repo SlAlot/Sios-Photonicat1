@@ -8,8 +8,35 @@ export SIOS_USB_HOST_BOARD=$(cat "$4"|jq -r '.supported_devices[0]')
 test -f "$src/pcat.rs"
 test ! -e "$src/test_links.rs"
 export SWRT_WIFI_FIXTURE=$(mktemp)
-trap 'rm -f "$SWRT_WIFI_FIXTURE"' EXIT
-python3 - "$root" <<'PY'
+tmp=$(mktemp -d)
+trap 'rm -f "$SWRT_WIFI_FIXTURE"; rm -rf -- "$tmp"' EXIT
+# Boot with simulated AP capabilities and the image's ARM64 UCI parser.
+export R="$root" Q="${QEMU_AARCH64:-qemu-aarch64-static}" F="$tmp/fixture"
+mkdir -p "$F/etc/config" "$F/sys/class/ieee80211/phy0" "$F/sys/class/ieee80211/phy1"
+cp "$R/etc/config/wireless" "$F/etc/config/"
+cmp "$R/usr/share/sios/wireless.factory" "$F/etc/config/wireless"
+board=$("$Q" -L "$R" "$R/sbin/uci" -c "$F/etc/config" get 'wireless.@wifi-device[0].path')
+jq -n --arg board "$board" '{wlan:{phy1:{path:$board},phy0:{path:"bus/test.pcie/slot"}}}' >"$F/etc/board.json"
+cat >"$F/boot" <<'MOCK'
+uci() {
+ if [ "$1" = -c ];then "$Q" -L "$R" "$R/sbin/uci" "$@"
+ else "$Q" -L "$R" "$R/sbin/uci" -c "$F/etc/config" "$@";fi
+}
+iw() {
+ if [ "$1" = reg ];then test "$3" = CN;return;fi
+ printf ' * AP\nBand 1:\nHT20/HT40\n * 2412.0 MHz [1]\nBand 2:\nHT20/HT40\nVHT Capabilities (0x123):\n'
+ if [ "$2" = phy0 ];then echo 'HE Iftypes: AP';fi
+ for n in 36 40 44 48;do echo " * $((5000+n*5)).0 MHz [$n]";done
+}
+logger(){ echo "$@"; }
+MOCK
+sed -e "s@/etc/config/wireless@$F/etc/config/wireless@g;s@/usr/share/sios/@$R/usr/share/sios/@g;s@/etc/board.json@$F/etc/board.json@g;s@/sys/class/ieee80211/@$F/sys/class/ieee80211/@g" "$R/usr/libexec/sios-wifi-factory" >>"$F/boot"
+sh "$F/boot"
+grep -q HE80 "$F/etc/config/wireless"
+sha256sum "$F/etc/config/wireless" >"$F/first.sha"
+sh "$F/boot"
+sha256sum -c "$F/first.sha"
+python3 - "$F" <<'PY'
 import sys,os,shlex,json
 from pathlib import Path
 s={}
@@ -21,8 +48,6 @@ for l in (Path(sys.argv[1])/'etc/config/wireless').read_text().splitlines():
     elif k in ['mode','network','band','device','disabled','htmode']:row[k]=val
 Path(os.environ['SWRT_WIFI_FIXTURE']).write_text(json.dumps(s))
 PY
-tmp=$(mktemp -d)
-trap 'rm -f "$SWRT_WIFI_FIXTURE"; rm -rf -- "$tmp"' EXIT
 cp -r "$src" "$tmp/src"
 cp "$src/../Cargo.toml" "$src/../Cargo.lock" "$tmp/"
 cat >>"$tmp/src/multiwan.rs" <<'RS'
