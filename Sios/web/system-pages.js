@@ -148,7 +148,7 @@ function system(data,details,route) {
       visible('system/buttons')?settingRow('设备按键','#system/buttons','settings','','自定义前面板、WPS 与复位键'):null,
       supports('reboot_schedule')?settingRow('定时重启','#system/reboot','reboot-clock','','设置重启时间和重复日期'):null,
       visible('system/lights')?settingRow('设备灯光','#system/lights','panel-light','','管理面板灯开关'):null,
-      settingRow('USB 功能','#system/usb','usb-connector','','存储、USB 上联与对外供网'),
+      settingRow('USB 功能','#system/usb','usb-connector','',feature('swrt')?'存储、USB 上联与硬盘保活':'存储、USB 上联与对外供网'),
       settingRow('显示与外观','#system/appearance','sun-moon',themes[root.dataset.theme])),
     card('管理与入门',settingRow('管理账号','#system/account','lock','','修改管理员密码'),settingRow('新手引导','#system/guide','guide-compass','','连接检查、Wi-Fi 与管理账号')),
     card('更新与维护',settingRow('系统更新','#system/update','refresh-cw',details?.data?.currentLabel || details?.data?.current || '','系统固件'),

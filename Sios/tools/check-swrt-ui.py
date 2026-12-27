@@ -41,8 +41,9 @@ def check(browser,width,readonly):
             data['diagnostics']=dict(local=True,ping=True)
             data['agent_status']=dict(provider={},wechat={})
             if not readonly:methods+=['mobile_network_save']+['hardware_save','config_submit','config_status']
-            data['capabilities'].update(methods=methods,bands=[],features=['traffic','ports','topology','clients','swrt','photonicat','battery','battery_policy','usb'],kinds=[] if readonly else ['aggregation','multiwan','port','wan','iptv','lan_vlan','access_point','sqm','upnp','wireguard','ddns'])
+            data['capabilities'].update(methods=methods,bands=[],features=['traffic','ports','topology','clients','swrt','photonicat','battery','battery_policy','usb'],kinds=[] if readonly else ['usb_tether','aggregation','multiwan','port','wan','iptv','lan_vlan','access_point','sqm','upnp','wireguard','ddns'])
             power=dict(percent=86,raw=83,batteryMv=4070,supplyMv=4980,external=True,capacity=6800,mode='manual',reference=97,revision='b'*64,boardC=43)
+            data['usb_tether']=dict(configured=False,devices=[],revision='usb1')
             data['hardware_status']=dict(ok=True,power=power,usb=dict(mode='storage',revision='rev9',output=width==1440),devices=[dict(name='USB SSD',speed=5000)],disk=dict(
                 enabled=False,running=False,selected=[],interval=60,usb_awake=True,revision='f'*64,
                 devices=[dict(id='serial-'+'c'*64,model='Portable SSD',name='sda',bytes=120000000000)]))
@@ -201,7 +202,12 @@ def check(browser,width,readonly):
                         for name in ['USB 对外供网','USB 转网口（LAN）']:
                             assert not page.locator('dialog').get_by_text(name,exact=True).count()
                         page.locator('dialog').get_by_text('USB 上联',exact=True).click()
-                        page.get_by_text('USB 上联设置',exact=True).wait_for()
+                        assert not page.locator('a[href*="internet/usb/tether"]').count()
+                        for label in ('线路策略','上联协议'):
+                            page.get_by_text(label,exact=True).first.wait_for()
+                        assert page.locator('select[name=usb_policy]').input_value()=='backup'
+                        assert page.locator('select[name=usb_uplink_protocol]').input_value()=='auto'
+                        assert not page.locator('select[name=usb_adb],select[name=usb_profile]').count()
                         assert not page.get_by_text('硬盘保活',exact=True).is_visible()
                         selector.click()
                         page.locator('dialog').get_by_text('USB 主机（存储与外设）',exact=True).click()

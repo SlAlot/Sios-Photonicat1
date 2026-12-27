@@ -33,6 +33,8 @@
 
 外口固定主机。通过 hardware_status 读取，usb_tether 设置上联，hardware_save 仅允许受支持的分区。禁止通过 USB-A 直连另一台主机。
 
+USB 上联使用 web/hardware.js 的工作模式、线路策略和上联协议。不要新增独立的网卡选择页。读取 hardware_status 和 usb_tether，提交 config_submit 的 usb_tether 任务，带上后者的 revision。启用时提交 enabled、policy（backup/direct/aggregate）和 protocol（auto/ncm/ecm/rndis/eem/ethernet），停用仅提交 enabled=false。设备端按外部控制器和驱动筛选唯一匹配项。聚合使用当前主线路和 USB 上联，保存后核对 config_status 和 usb_tether。运行 python3 tools/check-swrt-uplink.py 检查保存和重新加载。
+
 ## 功能与回读
 
 外层 Sios 检查会话与方法 ACL。配置任务还须有来源方法权限、config_submit 和 config_status 权限、当前 revision 和唯一任务 ID。下表列出设备端适配路径。没有满足依赖的功能可能不可见。设备没有回读证据时不应当认定生效。

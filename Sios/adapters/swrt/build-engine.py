@@ -193,7 +193,43 @@ edit('panel','        "lock_prepare" | "lock_execute" => {','''        "network_
 edit('sqm','"qmodem_runtime" if cfg["modem_config"]','"dhcp" if id!="lan" && cfg["defaultroute"]=="1" && cfg["modem_config"].as_str().is_some_and(valid_section)=>Some(Role::Cellular),\n        "qmodem_runtime" if cfg["modem_config"]')
 edit('ddns','|| n["modem_config"].as_str().is_some_and(valid_section)','|| n["proto"]!="dhcpv6" && n["defaultroute"]!="0" && n["modem_config"].as_str().is_some_and(valid_section)')
 edit("routing","http://{}/sios/","http://{}/")
+edit('extra_links/usb_backup','".type" | "sios_managed" | "proto"', '".type" | "sios_managed" | "sios_protocol" | "proto"')
 from segments import adapt
+shutil.copyfile(here/'usb_uplink.rs',work/'src/extra_links/usb_uplink.rs')
+edit('multiwan','mod aggregate;', 'pub(crate) mod aggregate;')
+for fn in ('active','ready','build'):
+    edit('multiwan/aggregate','pub(super) fn '+fn+'(', 'pub(crate) fn '+fn+'(')
+edit('extra_links','mod radio;', 'mod usb_uplink;\nmod radio;')
+edit('extra_links','(id == WIFI).then_some(preferred)', 'Some(preferred)')
+edit('extra_links','let preferred = if kind == "repeater" && on {','''let preferred = if id == USB && on {
+        match a.get("policy") {
+            None => false,
+            Some(v) if v=="direct" => true,
+            Some(v) if v=="aggregate" || v=="backup" => false,
+            _=>return Err(invalid("线路策略无效。"))
+        }
+    } else if kind == "repeater" && on {''')
+edit('extra_links','iface["device"] = json!(device);','''iface["device"] = json!(device);
+        iface["sios_protocol"]=json!(a["protocol"].as_str().unwrap_or("auto"));''')
+edit('extra_links','"增加 IPv4 备用上联并允许主 LAN 转发。请检查 USB 上游与客户端上网。"','''if preferred {"优先使用 USB 上联，离线时切换到其他线路。"} else {"接入 USB 上联并允许主 LAN 转发。"}''')
+edit('extra_links','let p = build(k, args, s, &choices(k, s))?;', '''let p = if k=="usb_tether" {usb_uplink::plan(args,s,&choices(k,s))?}
+      else {build(k, args, s, &choices(k, s))?};''')
+edit('extra_links','    if a["network"].get(id).is_none() {','''    if id==USB {
+        usb_uplink::check(&a["network"][USB])?;
+        if crate::multiwan::aggregate::active(b) || crate::multiwan::aggregate::active(a) {
+            crate::multiwan::aggregate::ready(b)?;
+        }
+    }
+    if a["network"].get(id).is_none() {''')
+edit('extra_links','crate::multiwan::ready(b)?;', 'if !crate::multiwan::aggregate::active(b) {crate::multiwan::ready(b)?;}')
+edit('extra_links','    let Some(row) = s["network"].get(id) else {','''    if id==USB && s.contains_key("mwan3") {
+        usb_uplink::check(&s["network"][USB])?;
+        crate::multiwan::verify_policy(s)?;
+    }
+    let Some(row) = s["network"].get(id) else {''')
+edit('extra_links','    if k == "repeater" {\n        if let Some(radio)', '''    if k=="usb_tether" {usb_uplink::describe(&mut result,s);}
+    if k == "repeater" {
+        if let Some(radio)''')
 adapt(here,work,edit,section)
 # The engine already has a locked dependency graph. Generate the additional
 # checksum dependency using cached crates only.

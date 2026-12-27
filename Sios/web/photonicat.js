@@ -1,6 +1,6 @@
-import {usbModeCard,usbControls,diskKeepaliveCard} from './hardware.js';
-import {button,card,el,field,hint,settingRow,settingsPage,statusList} from './ui.js';
-import {supports} from './features.js';
+import {hardwarePage,diskKeepaliveCard} from './hardware.js';
+import {button,card,hint,settingsPage,statusList} from './ui.js';
+import {supports,writable} from './features.js';
 
 function diskCard(d,{call,apply,confirm,render}){
   if(!d)return null;
@@ -26,25 +26,39 @@ function diskCard(d,{call,apply,confirm,render}){
   return result;
 }
 
+function normalize(data){
+  const link=data.tether;
+  const valid=typeof link?.configured==='boolean'&&link.revision&&Array.isArray(link.devices);
+  const mode=valid?(link.configured?'uplink':'storage'):data.usb?.mode;
+  return {...data,usb_mode:mode,usb_host:true,usb_output:false,revision:valid?link.revision:null,
+    usb_error:!valid&&supports('usb_tether')?'无法读取 USB 上联，请刷新连接状态。':'',
+    usb_policy:link?.policy||'backup',usb_uplink_protocol:link?.protocol||'auto',
+    usb_devices:valid?link.devices:[],usb_online:link?.link===true,
+    usb_device:valid&&link.devices.some(d=>d.id===link.device)};
+}
+
 export function usbPage(details,actions){
-  const {render}=actions;
-  const {devices,usb,disk}=details?.data||{};
-  const state=usb?.mode;
-  const {mode,known}=usbControls(state,null,supports('usb_tether'),false,false);
-  const storage=el('div',{},state==='storage'?diskCard(disk,actions):null);
-  const notice=el('p',{class:'hint',role:'status','aria-live':'polite'});
-  const configure=settingRow('USB 上联设置','#internet/usb/tether','usb-connector','','通过手机共享网络或外接 USB 网卡接入互联网');
-  const sync=()=>{
-    storage.hidden=state!=='storage'||mode.value!=='storage';
-    configure.hidden=!supports('usb_tether')||(state!=='uplink'&&mode.value!=='uplink');
-    notice.textContent=state==='uplink'?'停用 USB 上联后将恢复主机模式。':
-      mode.value==='uplink'?'请在 USB 上联设置中启用连接。':'USB 主机已就绪，可接入 U 盘、硬盘等外设。';
-  };
-  mode.disabled=!supports('hardware_save')||!usb?.revision||!known;
-  mode.addEventListener('change',sync);sync();
-  const main=usbModeCard(field('工作模式',mode),configure,notice,button('刷新连接状态',()=>render(true)));
-  main.querySelector('form').addEventListener('submit',event=>event.preventDefault());
-  return settingsPage(usb?.revision?main:card('USB 功能',hint(details?.error||'暂时无法读取工作模式。')),
-    storage,devices?.length?card('外接 USB 设备',statusList(devices.map(d=>[d.name||'USB 设备 '+d.path,d.speed?d.speed+' Mbps':'速率未知']))):
-    !Array.isArray(devices)?card('外接 USB 设备',hint('无法读取 USB 状态。')):null);
+  if(!details?.data?.usb?.revision)return settingsPage(card('USB 功能',hint(details?.error||'暂时无法读取工作模式。')));
+  const data=normalize(details.data);
+  const reload=()=>actions.render(true);
+  const editable=!!data.revision&&writable('usb_tether')&&supports('usb_tether');
+  return hardwarePage('usb',{data},actions.call,{
+    uplink:supports('usb_tether')||data.usb_mode==='uplink',editable,reload,
+    devices(current){
+      const rows=current.devices;
+      return [diskCard(current.disk,actions),rows?.length?card('外接 USB 设备',statusList(rows.map(d=>[d.name||'USB 设备 '+d.path,d.speed?d.speed+' Mbps':'速率未知']))):
+        !Array.isArray(rows)?card('外接 USB 设备',hint('无法读取 USB 状态。')):null].filter(Boolean);
+    },
+    async read(){
+      const [status,tether]=await Promise.all([actions.call('hardware_status'),supports('usb_tether')?actions.call('usb_tether'):null]);
+      return normalize({...status,tether});
+    },
+    async save(current,fields,note){
+      if(!editable||!current.revision)return;
+      const enabled=fields.usb_mode==='uplink';
+      if(!enabled&&current.usb_mode==='storage'){note.textContent='已使用 USB 主机模式。';return;}
+      const payload=enabled?{enabled,policy:fields.usb_policy,protocol:fields.usb_uplink_protocol}:{enabled};
+      if(await actions.configure('usb_tether',payload,current.revision,note))await reload();
+    }
+  });
 }

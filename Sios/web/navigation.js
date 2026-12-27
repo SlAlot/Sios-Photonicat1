@@ -1,6 +1,6 @@
 // HIG Navigation: tabs are stable destinations; task-specific settings are pushed
 // inside a tab. A URL represents the same screen after refresh and browser Back.
-import {supports} from './features.js';
+import {supports,feature} from './features.js';
 import {integratedProfile} from './display.js';
 import {searchDestination} from './network-search.js';
 export const destinations = {
@@ -112,7 +112,7 @@ export function routeInfo(hash) {
   const thread = path === 'internet/cellular/sms' ? params.get('thread') : null;
   id = path === 'overview/traffic' ? 'overview' : path === 'internet/cellular/sim' ? 'internet/cellular/signal' : path;
   if (path === 'internet/hnat-qos') id = 'internet/acceleration/qos';
-  if (path === 'internet/usb') id = 'system/usb';
+  if (path === 'internet/usb'||(feature('swrt')&&['internet/usb/tether','internet/usb/tether/setup'].includes(path))) id = 'system/usb';
   const wireless = /^wifi\/network\/[A-Za-z0-9_-]{1,64}$/.test(id);
   const radio = /^wifi\/radio\/[A-Za-z0-9_]{1,64}$/.test(id);
   if (!radio && !wireless && !Object.hasOwn(destinations, id) && !Object.hasOwn(screens, id)) id = 'overview';

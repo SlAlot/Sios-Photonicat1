@@ -144,6 +144,12 @@ function detailMethod(route) {
   return route.base==='system/update' ? 'ota_status' : '';
 }
 function readRouteDetails(route, method, args, signal) {
+  if(route.base==='system/usb'&&feature('swrt')&&supports('usb_tether')){
+    return Promise.all([call(method,args,signal),call('usb_tether',{},signal).catch(error=>{
+      if(error.code==='session'||signal?.aborted)throw error;
+      return null;
+    })]).then(([data,tether])=>({...data,tether}));
+  }
   if(method==='plugins_list')return packageRead(call,method,args,signal);
   if (route.base === 'wifi/scan') {
     return Promise.all([

@@ -240,11 +240,11 @@ function usbEthernetLink(ethernet) {
   return '网线已连接';
 }
 
-export function hardwarePage(section, details, call) {
+export function hardwarePage(section, details, call, host=null) {
   const titles = {buttons:'设备按键',lights:'设备灯光',usb:'USB 功能'};
   let data = details?.data;
   if (!data?.ok) return settingsPage(card(titles[section],hint(details?.error || '正在读取硬件状态…')));
-  if(!supports('hardware_save')){
+  if(!host&&!supports('hardware_save')){
     const state=section==='lights'?(data.dark?'灯光已关闭':'灯光已开启'):section==='usb'?[data.usb_mode,data.usb_profile].filter(Boolean).join(' · '):[actions[data.front],actions[data.wps]].filter(Boolean).join(' · ');
     return settingsPage(card(titles[section],hint(state||'暂无数据'),hint('当前账号或设备仅支持查看。')));
   }
@@ -266,15 +266,19 @@ export function hardwarePage(section, details, call) {
       field('底部复位键',seconds),hint('按住时系统灯闪烁。达到设定时间会恢复出厂并重启。提前松开即可取消。'));
     payload = () => ({front:front.value,wps:wps.value,reset_seconds:Number(seconds.value)});
   } else {
-    const {mode,profile,profileField}=usbControls(data.usb_mode,data.usb_profile,true,data.usb_output);
+    const {mode,profile,profileField}=usbControls(data.usb_mode,data.usb_profile,host?host.uplink:true,data.usb_output,!host);
     const policy = select('usb_policy',{backup:'网络备份',direct:'优先使用 USB',aggregate:'网络聚合'},data.usb_policy);
     const policyField = field('线路策略',policy);
     const uplink = select('usb_uplink_protocol',{
       auto:'自动识别',ncm:'CDC-NCM',ecm:'CDC-ECM',rndis:'RNDIS',
-      eem:'CDC-EEM',ipheth:'iPhone 个人热点',ethernet:'USB 转网口（WAN）'
+      eem:'CDC-EEM',...(!host?{ipheth:'iPhone 个人热点'}:{}),ethernet:'USB 转网口（WAN）'
     },data.usb_uplink_protocol || 'auto');
     const uplinkField = el('div',{},field('上联协议',uplink),
       hint('协议由接入的设备提供。手动选择后，Sios 只使用匹配的 USB 网卡。'));
+    if(host&&!host.editable){
+      mode.disabled=policy.disabled=uplink.disabled=true;
+      save.hidden=save.disabled=true;
+    }
     const adb = select('usb_adb',{'0':'关闭','1':'开启'},data.usb_adb || '0');
     const adbField = field('USB 调试（ADB）',adb);
     const serial = select('usb_serial',{'0':'关闭','1':'开启'},data.usb_serial || '0');
@@ -292,7 +296,11 @@ export function hardwarePage(section, details, call) {
       serialField.hidden = mode.value !== 'output' || !data.usb_serial_available;
       const ethernet = data.usb_ethernet;
       const link = ' · '+usbEthernetLink(ethernet);
-      if (mode.value !== data.usb_mode) {
+      if(host&&data.usb_error){
+        status.textContent=data.usb_error;
+      } else if(host&&mode.value==='uplink'&&uplink.value!== 'auto'&&!data.usb_devices.some(d=>d.protocol===uplink.value)){
+        status.textContent='等待匹配的 USB 网卡。';
+      } else if (mode.value !== data.usb_mode) {
         status.textContent = mode.value === 'output' ? '请先卸载并拔出 USB 存储设备，再切换供网模式。' : '保存后切换工作模式。';
       } else if (mode.value === 'ethernet') {
         status.textContent = ethernet ? (ethernet.ready ? 'USB 网口已加入 LAN' : '已识别 USB 网卡，等待加入 LAN')+link
@@ -303,6 +311,7 @@ export function hardwarePage(section, details, call) {
           : data.usb_online ? 'USB 上联已连接。'
           : data.usb_device ? '已识别 USB 网卡，等待获取网络地址。'
           : uplink.value === 'ethernet' ? '等待 USB 转 RJ45 网卡接入。'
+          : host ? '等待匹配的 USB 网卡。接入手机时请开启 USB 网络共享。'
           : '等待匹配的 USB 网卡。接入手机时请开启 USB 网络共享，iPhone 需打开个人热点并确认信任。';
       } else if (mode.value === 'output') {
         const state = data.usb_gadget_state;
@@ -327,14 +336,18 @@ export function hardwarePage(section, details, call) {
       }
     });
     const renderDisk = () => diskSection.replaceChildren(
-      diskKeepaliveCard(data.disk_keepalive, call, refreshUsb));
+      ...(host ? host.devices(data) : [diskKeepaliveCard(data.disk_keepalive, call, refreshUsb)]));
     refreshUsb = async () => {
-      data = await call('hardware_status');
+      if(host){
+        const fresh=await host.read();
+        if(data.revision!==fresh.revision||data.usb_mode!==fresh.usb_mode||!!fresh.usb_error!==!!data.usb_error)return host.reload();
+        data=fresh;
+      } else data = await call('hardware_status');
       sync();
       renderDisk();
     };
     for (const control of [mode, profile, uplink, adb]) control.addEventListener('change',sync);
-    form.append(field('工作模式',mode),policyField,uplinkField,profileField,adbField,serialField,ethernetGuide,status,refresh);
+    form.append(field('工作模式',mode),policyField,uplinkField,...(host?[]:[profileField,adbField,serialField,ethernetGuide]),status,refresh);
     sync();
     renderDisk();
     payload = () => ({
@@ -345,9 +358,11 @@ export function hardwarePage(section, details, call) {
   form.append(save,note);
   form.addEventListener('submit',async event=>{
     event.preventDefault();
+    if(save.disabled)return;
     save.disabled = true;
-    settingsNotice.pending();
     try {
+      if(host)return await host.save(data,payload(),note);
+      settingsNotice.pending();
       const response = await call('hardware_save',{section,...payload()});
       if (!response?.ok) throw new Error(response?.message || '保存失败。');
       settingsNotice.success();
