@@ -46,6 +46,20 @@ pub(super) fn check(row: &Value) -> Result<()> {
 }
 
 pub(super) fn plan(a: &Value, s: &Snapshot, devices: &[String]) -> Result<Plan> {
+    let live = if a["enabled"] == true && a["policy"] == "aggregate" {
+        crate::multiwan::live_status()?
+    } else {
+        Value::Null
+    };
+    plan_with_status(a, s, devices, &live)
+}
+
+pub(super) fn plan_with_status(
+    a: &Value,
+    s: &Snapshot,
+    devices: &[String],
+    live: &Value,
+) -> Result<Plan> {
     let on = a["enabled"]
         .as_bool()
         .ok_or_else(|| invalid("请选择工作模式。"))?;
@@ -79,10 +93,9 @@ pub(super) fn plan(a: &Value, s: &Snapshot, devices: &[String]) -> Result<Plan> 
     plan.summary.extend(changes.summary);
     if on && a["policy"] == "aggregate" {
         let staged = plan.expected(s)?;
-        let other = primary(&staged)?;
-        if other == "usb_tether" {
-            return Err(err("未找到可参与聚合的其他线路。"));
-        }
+        // USB is still being staged. Only the existing partner can be online here.
+        // The runtime verifier checks both allocations after applying the plan.
+        let other = crate::multiwan::usb_peer(&staged, live)?;
         let agg = aggregate::build(
             &json!({"enabled":true,"lines":[other,"usb_tether"]}),
             &staged,

@@ -844,7 +844,7 @@ input::-ms-reveal { display:none; }
 .settings-page .settings-form > :is(.form-buttons,.hint,.form-status) { margin-top:14px; }
 .settings-page .settings-form > label input:not([type="checkbox"]),
 .settings-page .settings-form > label select { background-color:var(--field); border:1px solid var(--rule); }
-.settings-page .settings-form > label input:focus,
+.settings-page .settings-form > label input:not(:where([type="checkbox"],[type="radio"])):focus,
 .settings-page .settings-form > label textarea:focus { background:var(--paper); }
 .settings-form select { padding-inline-end:38px; }
 .settings-form :is(input,select,textarea):disabled { opacity:.6; cursor:not-allowed; }

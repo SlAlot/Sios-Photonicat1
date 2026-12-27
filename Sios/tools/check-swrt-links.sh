@@ -60,6 +60,24 @@ pub fn verify_swrt_test_usb(s:&Snapshot){
     let live=json!({"interfaces":{"wan":{"up":false,"status":"offline"},"6_1":{"up":true,"status":"online"},"sios_usb":{"up":true,"status":"online"}}});
     let agg=aggregate::build(&json!({"enabled":true,"lines":["cellular","usb_tether"]}),&reordered,Some(&live)).unwrap().expected(&reordered).unwrap();
     let off=aggregate::build(&json!({"enabled":false}),&agg,Some(&live)).unwrap().expected(&agg).unwrap();
+    // Save backup order and aggregation atomically, including edits while active.
+    let keys=json!(["cellular","wired","usb_tether"]);
+    let combined=json!({"enabled":true,"lines":["cellular","usb_tether"],"order":keys});
+    let sorted=aggregate::build(&combined,s,Some(&live)).unwrap().expected(s).unwrap();
+    let edited=aggregate::build(&combined,&agg,Some(&live)).unwrap().expected(&agg).unwrap();
+    assert_eq!(sorted,edited);
+    assert_eq!(sorted["network"],s["network"]);
+    assert_eq!(sorted["mwan3"]["sios_agg_wan"]["metric"],"3");
+    for id in ["sios_agg_cell","sios_agg_usb"] {assert_eq!(sorted["mwan3"][id]["metric"],"1");}
+    let restored=aggregate::build(&json!({"enabled":false}),&sorted,None).unwrap().expected(&sorted).unwrap();
+    assert_eq!(primary(&restored).unwrap(),"cellular");
+    assert_eq!(restored,aggregate::build(&json!({"enabled":false,"order":keys}),s,None).unwrap().expected(s).unwrap());
+    for bad in [json!(null),json!(["wired"]),json!(["wired","wired","cellular"]),json!(["cellular","fake","wired"])] {
+        let mut invalid=combined.clone();
+        invalid["order"]=bad;
+        assert!(aggregate::build(&invalid,s,Some(&live)).is_err());
+    }
+    assert!(aggregate::build(&combined,s,Some(&json!({}))).is_err());
     assert_eq!(off,reordered);
 }
 RS
@@ -79,7 +97,21 @@ fn swrt_usb_lan_fixture() {
     assert_eq!(crate::multiwan::primary(&direct).unwrap(),"usb_tether");
     let backup=apply(&direct,"backup");
     assert_ne!(crate::multiwan::primary(&backup).unwrap(),"usb_tether");
-    let agg=apply(&backup,"aggregate");
+    let join=|base:&Snapshot,live:&Value|usb_uplink::plan_with_status(&request("aggregate"),base,&choices,live).and_then(|p|p.expected(base));
+    let mut live=json!({"interfaces":{"wan":{"status":"disabled","up":false},"6_1":{"status":"online","up":true}}});
+    let agg=join(&backup,&live).unwrap();
+    assert_eq!(agg["mwan3"]["sios_agg_cell"]["metric"],"1");
+    assert_ne!(agg["mwan3"]["sios_agg_wan"]["metric"],"1");
+    for key in ["6_1","6_1v6"] {assert_eq!(agg["network"][key],s["network"][key]);}
+    assert_eq!(join(&s,&live).unwrap()["mwan3"]["sios_agg_cell"]["metric"],"1");
+    live["interfaces"]["6_1"]["status"]=json!("offline");
+    assert!(join(&s,&live).is_err());
+    assert!(join(&s,&Value::Null).is_err());
+    live["interfaces"]["wan"]=json!({"status":"online","up":true});
+    live["interfaces"]["6_1"]["status"]=json!("online");
+    assert_eq!(join(&s,&live).unwrap()["mwan3"]["sios_agg_wan"]["metric"],"1");
+    live["interfaces"]["wan"]["up"]=json!(false);
+    assert_eq!(join(&s,&live).unwrap()["mwan3"]["sios_agg_cell"]["metric"],"1");
     assert_eq!(agg["mwan3"]["sios_agg_usb"]["metric"],"1");
     assert_eq!(apply(&agg,"backup"),backup);
     let off=usb_uplink::plan(&json!({"enabled":false}),&agg,&[]).unwrap().expected(&agg).unwrap();

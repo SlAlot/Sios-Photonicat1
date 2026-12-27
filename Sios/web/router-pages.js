@@ -52,10 +52,10 @@ export function routerPages({apply,configure,editableDraft,acceptDraft,render,co
     if(kind==='timezone')node.addEventListener('draftchange',()=>node.refreshAvailability());
     node.refreshAvailability();
     node.addEventListener('submit',event=>{
-      event.preventDefault();if(hasDraftConflict(node)||!node.reportValidity())return;
+      event.preventDefault();if((kind==='aggregation'&&save.disabled)||hasDraftConflict(node)||!node.reportValidity())return;
       apply(save,status,async()=>{
         const values=Object.fromEntries(new FormData(node));
-        const payload={...values,...read(values)};
+        const payload=kind==='aggregation'?read(values):{...values,...read(values)};
         const fields=[...node.querySelectorAll('input,select,textarea')].filter(n=>!n.disabled);
         fields.forEach(n=>n.disabled=true);
         try{

@@ -512,6 +512,11 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
             }
             let body: Value = serde_json::from_str(args["payload"].as_str().ok_or_else(invalid)?)
                 .map_err(|_| invalid())?;
+            if args["kind"] == "aggregation" && body.get("order").is_some()
+                && (!can("multiwan") || !equipment("multiwan"))
+            {
+                return Err(unsupported());
+            }
             if !body.is_object() {
                 return Err(invalid());
             }

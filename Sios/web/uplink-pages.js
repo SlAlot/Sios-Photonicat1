@@ -1,3 +1,4 @@
+import {writable} from './features.js';
 import {integratedProfile} from './display.js';
 import {button,el,card,field,formSection,hint,icon,iconButton,passwordField,select,settingRow,settingsPage,statusList} from './ui.js';
 
@@ -10,21 +11,39 @@ function usbLine(data) {
   const allocation = Number.isFinite(data.allocation) ? ` · IPv4 分配 ${data.allocation}%` : '';
   return card(null, settingRow('USB 上联','#system/usb','usb-connector',policy[data.policy],(health[data.health] || '等待线路检测') + allocation));
 }
-export function multiwanPage(data,form,features={}){
-  const lines=data.lines||[],initial=lines.map(r=>r.key),rows=new Map();
-  const editable=data.supported && initial.length>=2;
+function lineOrder(initial,editable,rank){
+  const rows=new Map();
   const value=el('input',{type:'hidden',name:'order',value:initial.join(',')});
   const list=el('ol',{class:'wan-order','aria-label':'线路优先级'}),notice=el('span',{class:'sr-only',role:'status'});
-  const rank=i=>i===0?'主线':`备用 ${i}`;
-  let editor;
   function move(key,delta){
-    if(value.disabled)return;
+    if(!editable||value.disabled)return;
     const order=value.value.split(','),i=order.indexOf(key),j=i+delta;
     if(i<0 || j<0 || j>=order.length)return;
     [order[i],order[j]]=[order[j],order[i]];value.value=order.join(',');
+    draw();
     value.dispatchEvent(new Event('change',{bubbles:true}));notice.textContent=`${names[key]}已移至${rank(j)}`;
     const r=rows.get(key),btn=delta<0?r.up:r.down;(btn.disabled?(delta<0?r.down:r.up):btn).focus();
   }
+  function draw(){
+    const order=value.value.split(',');
+    order.forEach((k,i)=>{const r=rows.get(k);if(!r)return;r.role.textContent=rank(i);r.up.disabled=i===0||value.disabled;r.down.disabled=i===order.length-1||value.disabled;
+      if(list.children[i]!==r.node)list.insertBefore(r.node,list.children[i]||null);
+    });
+  }
+  function add(k,role,content){
+    const up=iconButton(`上移${names[k]}`,'arrow-up',()=>move(k,-1)),down=iconButton(`下移${names[k]}`,'arrow-down',()=>move(k,1));
+    const node=el('li',{'data-line':k},role,el('span',{class:'wan-icon'},icon(glyphs[k])),...content,
+      editable?el('span',{class:'wan-movers'},up,down):null);
+    const row={node,role,up,down};rows.set(k,row);return row;
+  }
+  return {value,list,notice,rows,draw,add};
+}
+
+export function multiwanPage(data,form,features={}){
+  const lines=data.lines||[],initial=lines.map(r=>r.key);
+  const editable=data.supported && initial.length>=2;
+  let editor;
+  const {value,list,notice,rows,draw,add}=lineOrder(initial,editable,i=>i===0?'主线':'备用 '+i);
   function reading(r,v){
     const text=[v?.up===true?'已连接':v?.up===false?'未连接':'链路未知',`健康检测：${health[v?.health]||'未知'}`].join(' · ');
     if(r.detail.textContent!==text)r.detail.textContent=text;
@@ -35,16 +54,8 @@ export function multiwanPage(data,form,features={}){
   }
   for(const line of lines){
     const k=line.key,role=el('span',{class:'wan-rank'}),detail=el('small'),state=el('span',{class:'tag'});
-    const up=iconButton(`上移${names[k]}`,'arrow-up',()=>move(k,-1)),down=iconButton(`下移${names[k]}`,'arrow-down',()=>move(k,1));
-    const node=el('li',{'data-line':k},role,el('span',{class:'wan-icon'},icon(glyphs[k])),el('div',{class:'wan-copy'},el('strong',{},names[k]),detail),state,
-      editable?el('span',{class:'wan-movers'},up,down):null);
-    const r={node,role,detail,state,up,down};rows.set(k,r);reading(r,line);
-  }
-  function draw(){
-    const order=value.value.split(',');
-    order.forEach((k,i)=>{const r=rows.get(k);if(!r)return;r.role.textContent=rank(i);r.up.disabled=i===0||value.disabled;r.down.disabled=i===order.length-1||value.disabled;
-      if(list.children[i]!==r.node)list.insertBefore(r.node,list.children[i]||null);
-    });
+    const r=add(k,role,[el('div',{class:'wan-copy'},el('strong',{},names[k]),detail),state]);
+    Object.assign(r,{detail,state});reading(r,line);
   }
   if(editable){
     editor=form('multiwan',{...data,draftKey:[...initial].sort().join(',')},[
@@ -65,20 +76,35 @@ export function aggregationPage(data,form,refresh){
   if(!data.supported)return settingsPage(card('网络聚合不可配置',hint(data.reason||'未检测到兼容的 MWAN3 策略。'),refreshButton));
   const lines=data.lines||[],on=el('input',{type:'checkbox',name:'enabled',checked:!!data.enabled,'aria-label':'启用网络聚合'});
   const options=lines.map(r=>({r,on:el('input',{type:'checkbox',name:`line_${r.key}`,checked:!!r.selected,'aria-label':names[r.key]})}));
-  const rows=el('div',{class:'aggregation-lines'},options.map(({r,on})=>el('label',{class:'aggregation-line'},
-    el('span',{class:'wan-icon'},icon(glyphs[r.key])),el('span',{class:'aggregation-copy'},el('strong',{},names[r.key]),el('small',{},r.up===true?health[r.health]||'状态未知':r.up===false?'未连接':'状态未知')),on)));
+  const initial=lines.map(r=>r.key);
+  const sortable=data.order_supported===true&&initial.length>1&&writable('aggregation')&&writable('multiwan');
+  const {value,list,notice,draw,add}=lineOrder(initial,sortable,i=>'第 '+(i+1)+' 位');
+  const rows=sortable?list:el('div',{class:'aggregation-lines'});
+  for(const {r,on:box} of options){
+    const detail=r.up===true?health[r.health]||'状态未知':r.up===false?'未连接':'状态未知';
+    const label=el('label',{class:'aggregation-line check-label'},
+      sortable?null:el('span',{class:'wan-icon'},icon(glyphs[r.key])),
+      el('span',{class:'aggregation-copy'},el('strong',{},names[r.key]),el('small',{},detail)),box);
+    if(sortable)add(r.key,el('span',{class:'wan-rank'}),[label]);
+    else rows.append(label);
+  }
+  if(sortable)draw();
+  const reordered=()=>sortable&&value.value!==initial.join(',');
   const selectionHint=el('p',{class:'hint',role:'status'});
   const online=r=>r.up===true&&r.health==='online';
-  const editor=form('aggregation',{...data,draftKey:lines.map(r=>r.key).join(',')},[
+  const editor=form('aggregation',{...data,draftKey:initial.slice().sort().join(',')+(sortable?':order':'')},[
     el('label',{class:'check-label'},on,'启用网络聚合'),
-    formSection('聚合线路',null,rows,selectionHint)
-  ],()=>({enabled:on.checked,lines:options.filter(v=>v.on.checked).map(v=>v.r.key)}));
+    formSection('聚合线路',sortable?'已选线路同时分流。未选线路按顺序接替，关闭聚合后全部线路按此顺序备份。':null,
+      sortable?value:null,rows,sortable?notice:null,selectionHint)
+  ],()=>({enabled:on.checked,lines:options.filter(v=>v.on.checked).map(v=>v.r.key),
+    ...(reordered()?{order:value.value.split(',')}:{})}));
   const base=editor.refreshAvailability;
   const sync=()=>{
+    if(sortable)draw();
     for(const option of options)option.on.disabled=on.disabled||!on.checked;
     base();
     const selected=options.filter(v=>v.on.checked&&online(v.r)).length;
-    const changed=on.checked!==!!data.enabled||on.checked&&options.some(v=>v.on.checked!==!!v.r.selected);
+    const changed=reordered()||on.checked!==!!data.enabled||on.checked&&options.some(v=>v.on.checked!==!!v.r.selected);
     const text=!on.checked?'关闭后恢复网络备份顺序。':`已选在线线路 ${selected} 条，至少需要 2 条。`;
     if(selectionHint.textContent!==text)selectionHint.textContent=text;
     editor.querySelector('[type="submit"]').disabled ||= !changed||on.checked&&selected<2;

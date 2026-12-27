@@ -194,9 +194,36 @@ edit('sqm','"qmodem_runtime" if cfg["modem_config"]','"dhcp" if id!="lan" && cfg
 edit('ddns','|| n["modem_config"].as_str().is_some_and(valid_section)','|| n["proto"]!="dhcpv6" && n["defaultroute"]!="0" && n["modem_config"].as_str().is_some_and(valid_section)')
 edit("routing","http://{}/sios/","http://{}/")
 edit('extra_links/usb_backup','".type" | "sios_managed" | "proto"', '".type" | "sios_managed" | "sios_protocol" | "proto"')
+# Keep routing order and membership in one revision, one apply and one rollback.
+edit('multiwan/aggregate','"supported":true,"enabled":enabled,"lines":lines',
+     '"supported":true,"order_supported":true,"enabled":enabled,"lines":lines')
+edit('multiwan/aggregate','    let p = backup_pair(s)?;\n    let old = owned(s)?;', '''    let p = backup_pair(s)?;
+    let old = owned(s)?;
+    let mut rows = order::lines(s, &p)?;
+    let mut plan = Plan::default();
+    if let Some(value) = args.get("order") {
+        let keys = list(value).ok_or_else(|| invalid("请提交完整的线路顺序。"))?;
+        plan = order::ordered_plan(&rows, &keys)?;
+        rows.sort_by_key(|row| keys.iter().position(|key| *key == row.key));
+    }''')
+edit('multiwan/aggregate','    let mut plan = Plan::default();\n    if !enabled {\n        if !active(s) {',
+     '''    if !enabled {
+        if !active(s) {
+            if !plan.changes.is_empty() { return Ok(plan); }''')
+edit('multiwan/aggregate','    let rows = order::lines(s, &p)?;\n    let wanted', '    let wanted')
 from segments import adapt
 shutil.copyfile(here/'usb_uplink.rs',work/'src/extra_links/usb_uplink.rs')
 edit('multiwan','mod aggregate;', 'pub(crate) mod aggregate;')
+edit('multiwan','fn selected_primary(', """pub(crate) fn usb_peer(s: &Snapshot, live: &Value) -> Result<&'static str> {
+    let rows = order::lines(s, &pair(s)?)?;
+    rows.iter().find(|row| {
+        let state = &live["interfaces"][row.interface];
+        row.key != "usb_tether" && state["up"] == true && state["status"] == "online"
+    }).map(|row| row.key).ok_or_else(|| Error::new(
+        "invalid_input", "请先接通另一条上网线路，等待健康检测通过后再启用 USB 聚合。"
+    ))
+}
+fn selected_primary(""")
 for fn in ('active','ready','build'):
     edit('multiwan/aggregate','pub(super) fn '+fn+'(', 'pub(crate) fn '+fn+'(')
 edit('extra_links','mod radio;', 'mod usb_uplink;\nmod radio;')
