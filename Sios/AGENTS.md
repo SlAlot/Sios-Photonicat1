@@ -74,3 +74,5 @@ Use the current main checkout. Start with the requested feature, not the whole t
 按 [接入与证据规范](docs/PORT-EVIDENCE.md) 分类接入。用 port-plan.py --inventory 生成机器清单并用 tools/port_evidence.py 比对脱敏报告。缺项必须列出。禁止把编译、暂存、模拟或策略分配当作真机命中。平台驱动、模组及板级写入不得跨机型猜测复用。模型工具只读，执行端必须拒绝未授权调用。
 
 光影猫一代在交付前按 docs/SWRT.md 末节核验完整终端识别包、动态符号、GMAC active 位、权限与旧版配置。禁止将网卡校验和、TSO、RFS 或软件流表当作硬件 NAT。保留 QModem 对内置模组的所有权。
+
+光影猫网络优化按 docs/SWRT.md 的 RK3568 收包与分流验收执行。禁止按模组型号调度、重复写 IRQ、覆盖现有 RFS 表或绕过多线和代理标记。实测区分分流规则、流表命中与吞吐。

@@ -320,7 +320,9 @@ fn nft_script(
     // Even OR-ing our reserved byte changes that lookup. Leave marked
     // packets and foreign conntrack marks alone, including reply flows.
     let keep = !MASK;
-    body.push_str(&format!("table inet {TABLE} {{\n chain choose {{\n meta nfproto != ipv4 return\n meta mark != 0 return\n ct mark & {keep:#x} != 0 return\n fib daddr type != unicast return\n ip daddr {{ 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/3 }} return\n {exclude}"));
+    // Unrelated proxies may also use bits in the reserved byte.
+    let owned = MARKS.map(|mark| format!("{mark:#x}")).join(", ");
+    body.push_str(&format!("table inet {TABLE} {{\n chain choose {{\n meta nfproto != ipv4 return\n meta mark != 0 return\n ct mark & {keep:#x} != 0 return\n ct mark != {{ 0, {owned} }} return\n fib daddr type != unicast return\n ip daddr {{ 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 224.0.0.0/3 }} return\n {exclude}"));
     // Keep connections pinned to a healthy uplink. Removed paths can acquire a
     // new route, but existing NAT sessions may still need to reconnect.
     for link in links {
@@ -640,6 +642,8 @@ mod policy_tests {
             source: Ipv4Addr::LOCALHOST,
             gateway: None,
         };
+        let restored = nft_script("net1", std::slice::from_ref(&second), &[0], &json!([]), "swrt_failover");
+        println!("START_PRIMARY\n{restored}END_PRIMARY");
         let agg = nft_script(
             "net1",
             &[second, first],

@@ -11,3 +11,4 @@ adapters/native-platform/*.patch -whitespace
 
 adapters/native-clients/** text eol=lf
 adapters/openwrt/patches/*.patch text eol=lf -whitespace
+adapters/swrt/*.patch text eol=lf -whitespace

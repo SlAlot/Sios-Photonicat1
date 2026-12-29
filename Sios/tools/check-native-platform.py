@@ -10,7 +10,12 @@ def check(root,partial=False,queues=False):
     require(all(s in lib for s in ('sios_owner == "client_access"','sios_managed == "1"','sios_client_[0-9a-f]{12}')), 'Missing managed pause ownership')
     require(0<=rules.find('Sios early pause')<rules.find('flow offload @ft')<rules.find('ct state vmap'), 'Invalid forward order')
     line=next((l for l in rules.splitlines() if 'flow offload @ft' in l),'')
-    for word in ('meta mark & 0xff00ffff == 0','ct mark & 0xff00ffff == 0','ct direction original','Sios direct offload'):
+    gmac=(root/'usr/libexec/sios-gmac').is_file()
+    guard='meta mark == 0 ct mark == 0' if gmac else 'meta mark & 0xff00ffff == 0 ct mark & 0xff00ffff == 0'
+    if gmac:
+        steering=(root/'usr/libexec/network/packet-steering.uc').read_text()
+        require('gmac_irq_cpu(dev)' in steering and 'if (local_flows == null)' in steering,'Missing RPS/RFS isolation')
+    for word in (guard,'ct direction original','Sios direct offload'):
         require(word in line,word)
     for direction in ('iifname','oifname'):
         for iface in ('tun','utun'):

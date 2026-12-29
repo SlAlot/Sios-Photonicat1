@@ -188,6 +188,7 @@ def assemble(args,tmp):
     import runpy
     runpy.run_path(str(Path(__file__).resolve().parents[1]/"native-clients/install.py"))["stage"](out)
     runpy.run_path(str(Path(__file__).resolve().parents[1]/"native-platform/stage.py"))["stage"](root,out)
+    runpy.run_path(str(Path(__file__).resolve().with_name("steering.py")))["stage"](root,out)
     runpy.run_path(str(Path(__file__).resolve().parents[1]/"native-clients/services.py"))["stage"](root,out,os.environ.get("SIOS_CLIENT_ROOT"))
     # Also repair platforms cached before STOP links were packaged.
     for service in ('miniupnpd','ddns','sqm'):

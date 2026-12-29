@@ -1,0 +1,80 @@
+--- a/packet-steering.uc
++++ b/packet-steering.uc
+@@ -10,7 +10,7 @@
+ let disable;
+ let cpus;
+ let all_cpus;
+-let local_flows = 0;
++let local_flows = null;
+ 
+ while (length(ARGV) > 0) {
+ 	let arg = shift(ARGV);
+@@ -77,6 +77,9 @@
+ 		if (!do_nothing)
+ 			writefile(queue, `${val}`);
+ 	}
++	// RFS is owned by the administrator or sios-steering, not this RPS reload.
++	if (local_flows == null)
++		return;
+ 	queues = glob(`/sys/class/net/${dev}/queues/${rx_queue}/rps_flow_cnt`);
+ 	for (let queue in queues) {
+ 		if (debug || do_nothing)
+@@ -111,6 +114,10 @@
+ });
+ 
+ cpus = slice(cpus, 0, 64);
++for (let i = 0; i < length(cpus); i++) {
++	if (cpus[i].id != i || trim(readfile('/sys/bus/cpu/devices/cpu' + i + '/online') || '1') == '0')
++		exit(0);
++}
+ if (length(cpus) < 2)
+ 	exit(0);
+ 
+@@ -147,7 +154,7 @@
+ 
+ for (let dev in netdevs) {
+ 	let pdev_path = realpath(`/sys/class/net/${dev}/device`);
+-	if (!pdev_path)
++	if (!pdev_path || match(pdev_path, /\/usb[0-9]+\//))
+ 		continue;
+ 
+ 	if (length(glob(`/sys/class/net/${dev}/lower_*`)) > 0)
+@@ -231,6 +238,29 @@
+ 	}
+ }
+ 
++// Use the actual IRQ core as an exclusion only for a single-queue GMAC.
++// Never write IRQ affinity or assume a CPU number from another board.
++let irq_lines = split(readfile('/proc/interrupts') || '', '\n');
++function gmac_irq_cpu(dev) {
++	if (disable || all_cpus || length(dev.tasks) || length(dev.netdev) != 1 ||
++	    length(dev.rx_queues) != 1 ||
++	    index(readfile(dev.path + '/of_node/compatible') || '', 'rockchip,rk3568-gmac') != 0)
++		return null;
++	let found = null;
++	for (let line in irq_lines) {
++		let hit = match(line, /^\s*([0-9]+):.*\s(\S+)$/);
++		if (!hit || hit[2] != dev.netdev[0])
++			continue;
++		if (found != null || index(line, ',') >= 0)
++			return null;
++		let core = trim(readfile('/proc/irq/' + hit[1] + '/effective_affinity_list') || '');
++		if (!match(core, /^[0-9]+$/) || !cpus[int(core)] || cpus[int(core)].id != int(core))
++			return null;
++		found = int(core);
++	}
++	return found;
++}
++
+ function assign_dev_cpu(dev) {
+ 	if (length(dev.rx_queues) > 1 &&
+ 		length(dev.rx_tasks) > 1)
+@@ -247,7 +277,7 @@
+ 		if (all_cpus)
+ 			cpu = -1;
+ 		else
+-			cpu = get_next_cpu(rx_weight, dev.napi_cpu);
++			cpu = get_next_cpu(rx_weight, dev.napi_cpu ?? gmac_irq_cpu(dev));
+ 		for (let netdev in dev.netdev)
+ 			set_netdev_cpu(netdev, cpu);
+ 	}
