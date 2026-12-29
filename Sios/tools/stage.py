@@ -8,7 +8,10 @@ parser.add_argument('--swrt',action='store_true',help="Photonicat SWRT profile")
 args = parser.parse_args()
 if not re.fullmatch('[a-z0-9_]+(-[a-z0-9_]+)+',args.target):
     parser.error('Invalid target')
+args.output=args.output.absolute()
 os.chdir(root)
+if args.target=='aarch64-unknown-linux-musl':
+    os.environ.setdefault('CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER','rust-lld')
 os.environ['CARGO_TARGET_DIR']=str(root/'target')
 build=['cargo','build','--locked','--bin','sios']
 if args.swrt:
@@ -77,6 +80,10 @@ if args.swrt:
         (out/f"etc/rc.d/S{order}{name}").symlink_to("../init.d/"+name)
 web=out/'www-sios'
 shutil.copytree('web',web,dirs_exist_ok=args.swrt,ignore=shutil.ignore_patterns('cgi-bin','luci-static','*.md'))
+# Static assets never need execute permission, even on Windows checkouts.
+for asset in web.rglob('*'):
+    if asset.is_file() and 'cgi-bin' not in asset.relative_to(web).parts:
+        asset.chmod(0o644)
 index=web/'index.html'
 text=index.read_text()
 # A query on app.js does not propagate to relative ES module imports.

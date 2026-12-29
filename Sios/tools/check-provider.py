@@ -126,6 +126,34 @@ esac
         assert power_call(dict(power,confirm=False))['error']['code']=='invalid_input'
         assert power_call(dict(power,revision=''))['error']['code']=='invalid_input'
         assert power_call(power)['ok'] and 'hardware_status' in seen[-1]['grants']
+        # Exercise the real dispatcher with a deliberately over-capable provider.
+        policy = dict(version=1, wireless=False, wired=False, modem=False,
+                      usb='off', battery='read')
+        def rebuild():
+            (work/'adapters/device.json').write_text(json.dumps(policy))
+            subprocess.run(['cargo','build','--locked','--quiet'],cwd=work,env=env,check=True)
+        rebuild()
+        listed = json.loads(subprocess.check_output([binary,'list']))
+        caps = rpc('capabilities')['data']
+        assert {'overview','logout','capabilities'} <= listed.keys()
+        assert not {'wired','wireless','cellular','panel_control','usb_tether'} & listed.keys()
+        assert not set(caps['methods']) - listed.keys()
+        assert not caps['bands'] and 'battery' in caps['features'] and 'battery_policy' not in caps['features']
+        n = len(seen)
+        for k in ['wifi','port','usb_tether','modem_profile']:
+            assert k not in caps['kinds']
+            assert rpc('config_submit',dict(job,kind=k))['error']['code']=='unsupported'
+        assert rpc('usb_tether')['error']['code']=='unsupported'
+        assert power_call(power)['error']['code']=='unsupported'
+        assert len(seen)==n
+        policy['battery']='off'
+        rebuild()
+        assert 'battery' not in rpc('capabilities')['data']['features']
+        assert 'power' not in rpc('overview')['data']
+        assert 'cellular' not in seen[-1]['grants']
+        assert rpc('signaling_status')['error']['code']=='unsupported'
+        policy = json.loads((root/'adapters/device.json').read_text())
+        rebuild()
         with socket.socket(socket.AF_UNIX) as end:
             end.connect(path)
         thread.join(2)

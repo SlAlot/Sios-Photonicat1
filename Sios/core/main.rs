@@ -2,6 +2,8 @@ mod contract;
 #[path = "../adapters/openwrt/mod.rs"]
 mod device;
 mod platform;
+mod policy;
+use policy::BOARD;
 mod provider;
 #[cfg(feature = "swrt")]
 #[path = "../adapters/swrt/mod.rs"]
@@ -11,6 +13,7 @@ use serde_json::{Value, json};
 use std::io::{self, Read};
 
 fn allowed(method: &str) -> bool {
+    if !BOARD.method(method) { return false; }
     #[cfg(feature = "swrt")]
     if swrt::METHODS.contains(&method) {
         return true;
@@ -20,7 +23,15 @@ fn allowed(method: &str) -> bool {
         || provider::handles(method)
 }
 
-fn dispatch(method: &str, mut input: Value) -> Result<Value> {
+fn dispatch(method: &str, input: Value) -> Result<Value> {
+    let mut data = invoke(method, input)?;
+    if matches!(method, "overview" | "hardware_status" | "hardware_save") {
+        BOARD.filter(method, &mut data);
+    }
+    Ok(data)
+}
+
+fn invoke(method: &str, mut input: Value) -> Result<Value> {
     let schema = contract::describe();
     let fields = schema
         .get(method)
@@ -39,6 +50,9 @@ fn dispatch(method: &str, mut input: Value) -> Result<Value> {
             .is_some_and(|t| (t.is_string() && v.is_string()) || (t.is_boolean() && v.is_boolean()))
     }) {
         return Err(Error::new("invalid_input", "参数类型不正确。"));
+    }
+    if !BOARD.request(method, &input) {
+        return Err(Error::new("unsupported", "设备未开放此操作。"));
     }
     if method == "logout" {
         return platform::call("session", "destroy", json!({"ubus_rpc_session":token}));
@@ -68,6 +82,7 @@ fn dispatch(method: &str, mut input: Value) -> Result<Value> {
             .as_array_mut()
             .ok_or_else(|| Error::unavailable("capabilities"))?;
         exposed.retain(|m| m.as_str().is_some_and(|m| methods.contains(&m)));
+        BOARD.restrict(&mut profile);
         return Ok(profile);
     }
     if method == "agent_status" {
@@ -103,6 +118,17 @@ fn run() -> Result<Value> {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
         Some("contract") => Ok(contract::describe()),
+        // Offline inventory only. Does not run hardware probes or grant RPCs.
+        #[cfg(feature = "swrt")]
+        Some("port-kinds") => {
+            let mut kinds = serde_json::Map::new();
+            for &(kind, source) in swrt::KINDS {
+                if allowed(source) && BOARD.request("config_submit", &json!({"kind":kind})) {
+                    kinds.insert(kind.to_owned(), json!(source));
+                }
+            }
+            Ok(Value::Object(kinds))
+        }
         Some("list") => {
             let mut api = contract::describe();
             api.as_object_mut().unwrap().retain(|m, _| allowed(m));

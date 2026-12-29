@@ -30,22 +30,38 @@ pub fn handles(m: &str) -> bool {
     profile().methods.iter().any(|s| s == m)
 }
 pub fn extend(data: &mut Value, allowed: &[&str]) {
-    let cfg = profile();
+    merge(data, allowed, profile());
+}
+
+fn merge(data: &mut Value, allowed: &[&str], cfg: &Profile) {
+    let handles = |m: &str| cfg.methods.iter().any(|name| name == m);
     let list = data["methods"].as_array_mut().unwrap();
     for &m in allowed {
         if handles(m) && !list.iter().any(|name| name == m) {
             list.push(json!(m));
         }
     }
-    if handles("wireless") {
+    if handles("wireless") && allowed.contains(&"wireless") {
         data["bands"] = json!(cfg.bands);
     }
-    data["features"] = json!(cfg.features.iter().filter(|flag| match flag.as_str() {
-        "battery" => allowed.contains(&"hardware_status"),
-        "battery_policy" => allowed.contains(&"hardware_status") && allowed.contains(&"hardware_save"),
-        _ => true,
-    }).collect::<Vec<_>>());
-    if allowed.contains(&"config_submit") && allowed.contains(&"config_status") {
+    // A provider may coexist with a native adapter. Keep native discoveries
+    // and restrict battery grants after combining both sources.
+    let mut flags = data["features"].as_array().cloned().unwrap_or_default();
+    for flag in &cfg.features {
+        if !flags.iter().any(|f| f.as_str() == Some(flag.as_str())) {
+            flags.push(json!(flag));
+        }
+    }
+    flags.retain(|flag| match flag.as_str() {
+        Some("battery") => allowed.contains(&"hardware_status"),
+        Some("battery_policy") => allowed.contains(&"hardware_status") && allowed.contains(&"hardware_save"),
+        Some(_) => true,
+        None => false,
+    });
+    data["features"] = Value::Array(flags);
+    if !allowed.contains(&"config_submit") || !allowed.contains(&"config_status") {
+        data["kinds"] = json!([]);
+    } else if handles("config_submit") {
         data["kinds"] = json!(cfg.kinds);
     }
 }
@@ -198,4 +214,37 @@ pub fn invoke(method: &str, args: &Value, token: &str, grants: &[&str]) -> Resul
             .as_str()
             .unwrap_or("适配服务未返回有效结果。"),
     ))
+}
+
+#[cfg(test)]
+#[test]
+fn native_capabilities_survive_empty_provider() {
+    let native = json!({
+        "methods":["hardware_status","config_submit","config_status"],
+        "features":["battery","battery_policy","topology"],"kinds":["wifi"]
+    });
+    let mut read = native.clone();
+    merge(&mut read, &["hardware_status","config_submit","config_status"], &Profile::default());
+    assert_eq!(read["features"],json!(["battery","topology"]));
+    assert_eq!(read["kinds"],json!(["wifi"]));
+    let mut denied = native;
+    merge(&mut denied, &[], &Profile::default());
+    assert_eq!(denied["features"],json!(["topology"]));
+    assert_eq!(denied["kinds"],json!([]));
+}
+
+#[cfg(test)]
+#[test]
+fn provider_owns_only_its_registered_operations() {
+    let cfg = Profile {
+        methods: vec!["config_submit".into(), "wireless".into()],
+        features: vec!["battery".into(), "clients".into()],
+        kinds: vec!["ddns".into()],
+        bands: vec!["5g".into()],
+    };
+    let mut caps = json!({"methods":[],"features":["battery"],"kinds":["wifi"],"bands":[]});
+    merge(&mut caps, &["hardware_status","config_submit","config_status"], &cfg);
+    assert_eq!(caps["features"],json!(["battery","clients"]));
+    assert_eq!(caps["bands"],json!([]));
+    assert_eq!(caps["kinds"],json!(["ddns"]));
 }

@@ -181,7 +181,9 @@ with tempfile.TemporaryDirectory() as td:
         if case in ('change','manual','removed'):expected.append('wwan2 2')
         if case=='same_slot':expected.append('wwan1 1')
         if case=='exit':expected.append('wwan2 1')
-        if case in ('lost','offline'):
+        if case=='offline':
+            assert 'call mwan3 status' not in dial and calls==['wwan1 1'],calls
+        if case=='lost':
             expected.append('wwan1 1')
             assert int((wd/'ticks').read_text())==13,case
         assert calls==expected and len(calls)==len(args),(case,calls,len(args))

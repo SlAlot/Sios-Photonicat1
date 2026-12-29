@@ -1,0 +1,13 @@
+adapters/swrt/overlay/** text eol=lf
+tools/build-swrt.sh text eol=lf
+tools/swrt-platform/** text eol=lf
+adapters/swrt/*.sh text eol=lf
+tools/check-swrt-mwan.sh text eol=lf
+tools/swrt-platform/*.patch -whitespace
+tools/check-swrt-links.sh text eol=lf
+
+adapters/native-platform/** text eol=lf
+adapters/native-platform/*.patch -whitespace
+
+adapters/native-clients/** text eol=lf
+adapters/openwrt/patches/*.patch text eol=lf -whitespace

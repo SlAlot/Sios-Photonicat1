@@ -3,6 +3,11 @@ from threading import Thread
 import os
 from playwright.sync_api import sync_playwright
 from demo import server
+from pathlib import Path
+import demo
+
+if os.environ.get('SWRT_WEB'):
+    demo.WEB = Path(os.environ['SWRT_WEB']).resolve()
 
 def check(browser, width, enabled):
     with server(readonly=True) as srv:

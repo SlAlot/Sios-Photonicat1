@@ -1,0 +1,78 @@
+--- a/src/dnsmasq.h
++++ b/src/dnsmasq.h
+@@ -1642,6 +1642,7 @@
+ #ifdef HAVE_DHCP
+ void lease_update_file(time_t now);
+ void lease_update_dns(int force);
++void lease_clock_step(time_t now);
+ void lease_init(time_t now);
+ struct dhcp_lease *lease4_allocate(struct in_addr addr);
+ #ifdef HAVE_DHCP6
+--- a/src/dnsmasq.c
++++ b/src/dnsmasq.c
+@@ -308,7 +308,10 @@
+     {
+       dhcp_common_init();
+       if (daemon->dhcp || daemon->doing_dhcp6)
+-	lease_init(now);
++        {
++          lease_clock_step(now);
++          lease_init(now);
++        }
+     }
+   
+   if (daemon->dhcp || daemon->relay4)
+@@ -1215,6 +1218,10 @@
+ 	continue;
+       
+       now = dnsmasq_time();
++#ifdef HAVE_DHCP
++      if (daemon->dhcp || daemon->doing_dhcp6)
++        lease_clock_step(now);
++#endif
+ 
+       check_log_writer(0);
+ 
+--- a/src/lease.c
++++ b/src/lease.c
+@@ -19,6 +19,40 @@
+ 
+ static struct dhcp_lease *leases = NULL, *old_leases = NULL;
+ static int dns_dirty, file_dirty, leases_left;
++
++/* C8 has no reliable wall clock before network time sync. Preserve
++   remaining lease lifetimes across clock steps, before handling packets. */
++void lease_clock_step(time_t now)
++{
++#if defined(CLOCK_BOOTTIME) && !defined(HAVE_BROKEN_RTC)
++  static time_t offset;
++  static int initialized;
++  struct timespec boot;
++  struct dhcp_lease *lease;
++  time_t delta;
++
++  if (clock_gettime(CLOCK_BOOTTIME, &boot) != 0)
++    return;
++  delta = now - boot.tv_sec - offset;
++  offset = now - boot.tv_sec;
++  if (!initialized)
++    {
++      initialized = 1;
++      return;
++    }
++  if ((delta >= -2 && delta <= 2) || !leases)
++    return;
++  for (lease = leases; lease; lease = lease->next)
++    if (lease->expires != 0)
++      {
++        lease->expires = lease->expires + delta > 0 ? lease->expires + delta : 1;
++        file_dirty = dns_dirty = 1;
++      }
++  lease_prune(NULL, now);
++  lease_update_file(now);
++  lease_update_dns(0);
++#endif
++}
+ 
+ static int read_leases(time_t now, FILE *leasestream)
+ {

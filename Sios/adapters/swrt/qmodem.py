@@ -55,6 +55,10 @@ _dial()
     return s
 
 def dial(s):
+    # Reuse the existing atomic runtime record. Do not issue another bus call.
+    s=once(s,'--arg generation "$QMODEM_GENERATION"','--arg generation "$QMODEM_GENERATION" --arg device "$set_modem_netcard"')
+    s=once(s,'{driver:$driver,ipv4_owner:$owner,generation:$generation}',
+           '{driver:$driver,ipv4_owner:$owner,generation:$generation} + (if $device=="" then {} else {data_device:$device} end)')
     s=once(s,'    #check if exist\n    proto="dhcp"','''    if [ "$driver" = qmi ] && ! /usr/libexec/sios-rm550-raw "$modem_config" "$modem_netcard"; then
         qmodem_config_unlock
         return 1

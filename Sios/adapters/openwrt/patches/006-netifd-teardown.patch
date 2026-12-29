@@ -1,0 +1,12 @@
+--- a/application/qmodem/files/lib/netifd/proto/qmodem_runtime.sh
++++ b/application/qmodem/files/lib/netifd/proto/qmodem_runtime.sh
+@@ -23,7 +23,7 @@
+         ( exec 9>"$base/event.lock"; flock -x 9
+           [ "$(cat "$base/netifd-enabled" 2>/dev/null)" != "$interface" ] || rm -f "$base/netifd-enabled" )
+     fi
+-    proto_init_update "*" 0
+-    proto_send_update "$interface"
++    # netifd emits IFPEV_DOWN after teardown. notify_proto is forbidden here.
++    # Keep the lock cleanup result, and leave real link events to the PDP owner.
+ }
+ [ -n "$INCLUDE_ONLY" ] || add_protocol qmodem_runtime

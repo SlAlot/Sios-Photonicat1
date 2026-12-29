@@ -4,6 +4,7 @@ import {button,el,card,field,formSection,hint,icon,iconButton,passwordField,sele
 
 const names={wired:'有线 WAN',cellular:'蜂窝网络',repeater:'Wi-Fi 中继',usb_tether:'USB 共享上网'};
 const glyphs={wired:'ethernet-port',cellular:'cellular',repeater:'wifi',usb_tether:'usb'};
+const lineReason={no_route:'路由未就绪',debouncing:'探测波动，保留当前线路',probe_failed:'探测未通过',recovering:'等待恢复确认',single_link:'单线路直连'};
 const health={online:'在线',offline:'离线',disabled:'未监测',connecting:'连接中',disconnecting:'断开中',unknown:'未知'};
 function usbLine(data) {
   if (!data?.policy) return null;
@@ -45,7 +46,7 @@ export function multiwanPage(data,form,features={}){
   let editor;
   const {value,list,notice,rows,draw,add}=lineOrder(initial,editable,i=>i===0?'主线':'备用 '+i);
   function reading(r,v){
-    const text=[v?.up===true?'已连接':v?.up===false?'未连接':'链路未知',`健康检测：${health[v?.health]||'未知'}`].join(' · ');
+    const text=[v?.up===true?'已连接':v?.up===false?'未连接':'链路未知',`健康检测：${lineReason[v?.reason]||health[v?.health]||'未知'}`].join(' · ');
     if(r.detail.textContent!==text)r.detail.textContent=text;
     const active=Number.isFinite(v?.allocation)&&v.allocation>0;
     const state=active?'正在使用':v?.allocation===0 && v?.health==='online'?'备用就绪':Number.isFinite(v?.allocation)?'未使用':'出口未知';
@@ -81,7 +82,7 @@ export function aggregationPage(data,form,refresh){
   const {value,list,notice,draw,add}=lineOrder(initial,sortable,i=>'第 '+(i+1)+' 位');
   const rows=sortable?list:el('div',{class:'aggregation-lines'});
   for(const {r,on:box} of options){
-    const detail=r.up===true?health[r.health]||'状态未知':r.up===false?'未连接':'状态未知';
+    const detail=r.up===true?lineReason[r.reason]||health[r.health]||'状态未知':r.up===false?'未连接':'状态未知';
     const label=el('label',{class:'aggregation-line check-label'},
       sortable?null:el('span',{class:'wan-icon'},icon(glyphs[r.key])),
       el('span',{class:'aggregation-copy'},el('strong',{},names[r.key]),el('small',{},detail)),box);

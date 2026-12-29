@@ -3,6 +3,11 @@ import os
 from threading import Thread
 from playwright.sync_api import sync_playwright
 from demo import server
+from pathlib import Path
+import demo
+
+if os.environ.get('SWRT_WEB'):
+    demo.WEB = Path(os.environ['SWRT_WEB']).resolve()
 with server(readonly=False) as srv, sync_playwright() as p:
     data=srv.device.data
     data['capabilities'].update(features=['swrt','photonicat'],bands=['2g','5g'],kinds=['wifi','wifi_radio','wifi_power'])

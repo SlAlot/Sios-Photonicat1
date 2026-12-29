@@ -456,6 +456,14 @@ impl Discovery for SystemDiscovery {
             Duration::from_secs(3),
         )?);
         for row in &mut rows {
+            use crate::sample_binding::{Epoch, current};
+            let id = row["id"].as_str().ok_or_else(unavailable)?;
+            let at = row["port"].as_str().ok_or_else(unavailable)?;
+            match current(Path::new("/"), id, at) {
+                Epoch::Legacy => {}
+                Epoch::Changing => row["sampleChanging"] = json!(true),
+                Epoch::Bound(stamp) => row["sampleEpoch"] = json!(stamp),
+            }
             let port = row["port"].as_str().ok_or_else(unavailable)?;
             if let Ok(meta) = fs::metadata(port) {
                 if meta.file_type().is_char_device() {
@@ -711,27 +719,16 @@ impl Broker {
             return Ok(None);
         }
         let key = expected["id"].as_str().ok_or_else(unavailable)?;
-        let binding = |row: &Value| {
-            json!([
-                row["id"],
-                row["port"],
-                row["model"],
-                row["instance"],
-                row["infoTransport"],
-                row["manufacturer"],
-                row["platform"],
-                row["sharedPolicy"],
-                row["infoNeighborQuery"],
-                row["infoCarrierQuery"],
-                row["infoAtParams"],
-                row["qmodemUseUbus"],
-                row["qmodemAtTool"]
-            ])
-        };
+        if expected["sampleChanging"] == true {
+            return Err(PanelError::new("AT_READ_DEFERRED", 503));
+        }
+        let binding = crate::sampler::signature(expected);
         let matches = || -> Result<()> {
             let rows = self.modems()?;
             if rows.iter().filter(|row| row["id"] == key).count() != 1
-                || !rows.iter().any(|row| binding(row) == binding(expected))
+                || !rows
+                    .iter()
+                    .any(|row| row["id"] == key && crate::sampler::signature(row) == binding)
             {
                 return Err(PanelError::new("MODEM_CHANGED", 409));
             }
@@ -891,7 +888,7 @@ impl Broker {
             && !transport_uncertain.get()
         {
             matches()?;
-            let bound = binding(expected);
+            let bound = binding.clone();
             let cached = self
                 .info_base
                 .lock()
@@ -964,7 +961,7 @@ impl Broker {
                 row["port"].as_str().ok_or_else(unavailable)?,
                 row["model"].as_str().ok_or_else(unavailable)?,
             )),
-            Some(&row["instance"]),
+            Some(row),
             seconds,
             None,
         )
@@ -1106,7 +1103,7 @@ impl Broker {
                 lease.row["port"].as_str().ok_or_else(unavailable)?,
                 lease.row["model"].as_str().ok_or_else(unavailable)?,
             )),
-            Some(&lease.row["instance"]),
+            Some(&lease.row),
             seconds,
             Some((&lease.owner, payload, end_flag)),
         )
@@ -1116,7 +1113,7 @@ impl Broker {
         id: &str,
         command: &str,
         expected: Option<(&str, &str)>,
-        instance: Option<&Value>,
+        bound: Option<&Value>,
         seconds: u64,
         shared: Option<(&str, Option<&str>, Option<&str>)>,
     ) -> Result<String> {
@@ -1134,7 +1131,14 @@ impl Broker {
         if expected.is_some_and(|signature| signature != (port, model)) {
             return Err(PanelError::new("MODEM_CHANGED", 409));
         }
-        if instance.is_some_and(|value| value != &row["instance"]) {
+        let same_owner = |r: &Value| {
+            bound.is_none_or(|b| {
+                b["instance"] == r["instance"]
+                    && (shared.is_some()
+                        || (r["sampleChanging"] != true && b["sampleEpoch"] == r["sampleEpoch"]))
+            })
+        };
+        if !same_owner(row) {
             return Err(PanelError::new("MODEM_CHANGED", 409));
         }
         if row["shared"] != true {
@@ -1194,12 +1198,12 @@ impl Broker {
             if let Some(held) = &queue_held {
                 held.validate()?;
             }
-            if instance.is_some()
+            if bound.is_some()
                 && !self.modems()?.iter().any(|r| {
                     r["id"] == id
                         && r["port"] == port
                         && r["model"] == model
-                        && r["instance"] == row["instance"]
+                        && same_owner(r)
                         && r["shared"] == true
                 })
             {

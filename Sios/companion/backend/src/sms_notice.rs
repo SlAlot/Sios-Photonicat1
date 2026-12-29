@@ -142,6 +142,7 @@ impl Notices {
                 *entry = (signature, 0);
             }
             entry.1 = entry.1.saturating_add(1);
+            crate::observations::signal();
         }
     }
     pub fn generation(&self, row: &Value) -> u64 {

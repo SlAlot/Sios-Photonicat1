@@ -7,6 +7,8 @@ work.mkdir(exist_ok=False)
 for name in ['Cargo.toml','Cargo.lock']:
     shutil.copyfile(source/name,work/name)
 shutil.copytree(source/'src',work/'src')
+if (source/'src/bin/sios-port.rs').exists():
+    shutil.copytree(source/'adapters',work/'adapters')
 shutil.copyfile(here/'ports.rs',work/'src/pcat.rs')
 def edit(name,old,new,count=1):
     path=work/'src'/(name+'.rs')
@@ -33,6 +35,11 @@ edit('usb_ports','    let event = fs::read_to_string(net.join("uevent")).ok()?;'
     let event = fs::read_to_string(net.join("uevent")).ok()?;''')
 edit('extra_links','        _ => "5",','        (USB,true) => "241",\n        _ => "5",')
 edit('extra_links/usb_backup','row["metric"] != "5"','row["metric"] != (if s.contains_key("mwan3") {"241"} else {"5"})')
+native=here.parent/'native-multiwan'
+shutil.copyfile(native/'multiwan.rs',work/'src/multiwan.rs')
+shutil.copytree(native/'multiwan',work/'src/multiwan',dirs_exist_ok=True)
+edit('main','Some("air6-multiwan','Some("native-multiwan',2)
+edit('extra_links','call("mwan3", "status", json!({}))?', 'crate::multiwan::live_status()?')
 edit('multiwan','14-swrt-qmodem-mwan','95-swrt-qmodem-mwan')
 edit('multiwan','swrt-mwan3.lock','swrt-qmodem-mwan.lock')
 edit('multiwan','uci("qmodem", owner, Some("data_interface")).as_deref() == Some("usb")',
@@ -194,23 +201,6 @@ edit('sqm','"qmodem_runtime" if cfg["modem_config"]','"dhcp" if id!="lan" && cfg
 edit('ddns','|| n["modem_config"].as_str().is_some_and(valid_section)','|| n["proto"]!="dhcpv6" && n["defaultroute"]!="0" && n["modem_config"].as_str().is_some_and(valid_section)')
 edit("routing","http://{}/sios/","http://{}/")
 edit('extra_links/usb_backup','".type" | "sios_managed" | "proto"', '".type" | "sios_managed" | "sios_protocol" | "proto"')
-# Keep routing order and membership in one revision, one apply and one rollback.
-edit('multiwan/aggregate','"supported":true,"enabled":enabled,"lines":lines',
-     '"supported":true,"order_supported":true,"enabled":enabled,"lines":lines')
-edit('multiwan/aggregate','    let p = backup_pair(s)?;\n    let old = owned(s)?;', '''    let p = backup_pair(s)?;
-    let old = owned(s)?;
-    let mut rows = order::lines(s, &p)?;
-    let mut plan = Plan::default();
-    if let Some(value) = args.get("order") {
-        let keys = list(value).ok_or_else(|| invalid("请提交完整的线路顺序。"))?;
-        plan = order::ordered_plan(&rows, &keys)?;
-        rows.sort_by_key(|row| keys.iter().position(|key| *key == row.key));
-    }''')
-edit('multiwan/aggregate','    let mut plan = Plan::default();\n    if !enabled {\n        if !active(s) {',
-     '''    if !enabled {
-        if !active(s) {
-            if !plan.changes.is_empty() { return Ok(plan); }''')
-edit('multiwan/aggregate','    let rows = order::lines(s, &p)?;\n    let wanted', '    let wanted')
 from segments import adapt
 shutil.copyfile(here/'usb_uplink.rs',work/'src/extra_links/usb_uplink.rs')
 edit('multiwan','mod aggregate;', 'pub(crate) mod aggregate;')
@@ -258,6 +248,9 @@ edit('extra_links','    if k == "repeater" {\n        if let Some(radio)', '''  
     if k == "repeater" {
         if let Some(radio)''')
 adapt(here,work,edit,section)
+import runpy
+runpy.run_path(str(here.parent/"native-clients/install.py"))["install"](work/"src")
+runpy.run_path(str(here.parent/"native-platform/install.py"))["install"](work/"src")
 # The engine already has a locked dependency graph. Generate the additional
 # checksum dependency using cached crates only.
 edit_manifest=work/'Cargo.toml'

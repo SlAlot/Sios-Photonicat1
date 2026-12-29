@@ -1,0 +1,1 @@
+{"split_engine":true,"arch":"aarch64","board":"nradio,wt9106","layout":"spi-nand-128m-fit","repository":"SlAlot/Sios-NRadio-C8-600","version":"1.1.5","qmodem":true,"clients":true,"multiwan":true,"scheduling":"hardware","external_usb":false}

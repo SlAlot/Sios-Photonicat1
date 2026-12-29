@@ -42,7 +42,10 @@ pub mod radio;
 pub mod radio_controls;
 #[cfg(unix)]
 pub mod rpc;
+#[cfg(unix)]
+mod sample_binding;
 pub mod sampler;
+mod observations;
 pub mod sampling;
 pub mod security;
 #[cfg(unix)]

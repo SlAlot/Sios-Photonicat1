@@ -1,3 +1,4 @@
+import {supports} from './features.js';
 import {select,field,button, card, el, hint, icon, pageMessage, settingRow, settingsPage, statusList} from './ui.js';
 
 export function accelerationHeader(glyph, title, detail, control) {
@@ -16,10 +17,22 @@ export const profiles=[
 const capable=q=>typeof q?.profile==='string' && /^[0-3]$/.test(q.profile);
 export const mode=q=>capable(q)?profiles[q.profile][0]:'基础调度';
 
+export const outdated=q=>q?.stale===true || q?.metrics?.stale===true;
+function liveData(q){
+  if(!outdated(q))return q;
+  // Keep the configuration visible, but never reuse an old activity signal.
+  return {...q,stale:true,interactive:false,metrics:null};
+}
+
 export async function applyPolicy(call,change){
+  // A separate cancellation scope avoids reusing a poll started before this click.
+  const before=await call('hnat_qos',{},new AbortController().signal);
+  if(outdated(before)||before?.available!==true||before.enabled!==(change.expected==='on')||
+    (capable(before)?before.profile:undefined)!==change.expected_profile||(before.peer||undefined)!==change.expected_peer)
+    throw new Error('调度状态已变化或已过期，请刷新后重试。');
   await call('hnat_qos_save',change);
   const current=await call('hnat_qos',{});
-  if(!current?.available||current.enabled!==(change.mode==='on')||
+  if(outdated(current)||current?.available!==true||current.enabled!==(change.mode==='on')||
     (change.profile!=null&&current.profile!==change.profile)||
     (change.peer!=null&&current.peer!==change.peer))
     throw new Error('驱动回读与所选策略不一致，请刷新后重试。');
@@ -27,7 +40,8 @@ export async function applyPolicy(call,change){
 }
 
 export function qosLink(q,error) {
-  const label=error?'读取失败':!q?.available?'不可用':!q.enabled?'已关闭':mode(q);
+  const label=error?'读取失败':outdated(q)?'数据已过期':q?.available!==true?'不可用':
+    q.enabled===false?'已关闭':q.enabled===true?mode(q):'状态未知';
   return card(null,settingRow('智能网络中心','#internet/acceleration/qos',
     'traffic-priority',label,'调度模式与流量分类'));
 }
@@ -35,34 +49,36 @@ export function qosLink(q,error) {
 function gamePanel(q,base){
   const m=q.metrics;
   if(!q.enabled)return null;
-  const supported=Number.isFinite(m?.game_flows);
-  const state=!supported?'需升级驱动':!q.active?'等待硬件转发':q.profile==='1'?'高速率模式暂停识别':
-    m.game_flows?'识别到疑似游戏流量':'等待游戏流量';
+  const supported=Number.isSafeInteger(m?.game_flows) && m.game_flows>=0;
+  const state=outdated(q)?'数据已过期':q.profile==='1'?'高速率模式暂停识别':!supported?'暂无识别读数':
+    m.game_flows>0?'识别到疑似游戏流量':'等待游戏流量';
   const bytes=k=>amount(m[k]-(base && m[k]>=base[k]?base[k]:0));
   return card(null,el('div',{class:'game-panel'},
     el('div',{class:'game-heading'},el('i',{'aria-hidden':'true'}),el('strong',{},'游戏优先'),el('small',{},state)),
     supported?statusList([
       ['游戏流量估算',bytes('game')],
-      ['专用队列上行',bytes('game_up')],['专用队列下行',bytes('game_down')]
+      ['识别上行',bytes('game_up')],['识别下行',bytes('game_down')]
     ]):null,
-    hint(supported?(base?'本次测量':'本次启动累计')+' · 按双向 UDP 流量特征估算。队列字节表示实际硬件转发量。':
+    hint(supported?(base?'本次测量':'本次启动累计')+' · 按双向 UDP 流量特征估算。识别流量不代表硬件实际发送量。':
       '当前驱动未提供游戏识别和专用队列计数。')));
 }
 
 function feedback(q,base) {
   const m=q.metrics;
-  if(!q.enabled)return null;
+  if(!q.enabled || q.active!==true || outdated(q))return null;
   if(m?.handshake_samples!=null && q.profile==='0'){
     const ms=n=>n>0?n+' ms':'等待采样';
     const direction=m.fair_up && m.fair_down?'上下行':m.fair_up?'上行':m.fair_down?'下行':'';
-    const reason=!q.active?'等待硬件转发就绪':direction?direction+'有多台设备同时使用带宽':
+    const reason=m.queue_fault?'硬件队列回读异常':direction?direction+'有多台设备同时使用带宽':
       m.delay_high?'负载下建连延迟持续升高':
       !m.idle_ms?'等待同一服务器的空闲连接样本':'未检测到持续拥塞';
     return card('实时调度',el('div',{class:'qos-live'},
       el('strong',{},reason),
       statusList([['空闲延迟基线',ms(m.idle_ms)],['最近建连延迟',ms(m.handshake_ms)],
+        ...(Number.isFinite(m.ppe_bytes)?[['PPE 采样',amount(m.ppe_bytes)]]:[]),
+        ...(Number.isFinite(m.preferred_packets)?[['优先设备选队',m.preferred_packets+' 次']]:[]),
         ['上行公平调度',m.fair_up?'检测到争用':'待命'],['下行公平调度',m.fair_down?'检测到争用':'待命']]),
-      hint('根据蜂窝网络的 TCP 建连时间估算，同一服务器至少采集三次空闲样本。超过 30 秒没有新读数时暂不显示。持续争用时，普通大流按估算带宽预留约 5%～10% 给其他流量。竞争结束后自动解除。')));
+      hint('根据蜂窝网络的 TCP 建连时间估算，同一服务器至少采集三次空闲样本。超过 30 秒没有新读数时暂不显示。选队次数不代表实际发送量。')));
   }
   if(m?.cap_up==null)return null;
   const rate=n=>Number.isFinite(n)?(n/1000).toFixed(1)+' Mbps':'—';
@@ -215,25 +231,46 @@ function classification(){
 export function qosPage(details,{call,apply,clients=[],refreshNotices}) {
   const page=settingsPage();
   page.classList.add('acceleration-page','smart-qos');
-  let pending=false,base=null,shown=null;
+  let revision=0,pending=false,base=null,shown=null,timer=null,polling=false;
+  function schedule(){
+    if(timer===null && !polling && shown?.available && shown.enabled===true)
+      timer=setTimeout(refreshLive,5000);
+  }
+  let blocked=false;
+  function markStale(){
+    blocked=true;
+    for(const input of page.querySelectorAll('button:not([data-key="refresh"]),select'))input.disabled=true;
+    traffic.stale();
+    for(const selector of ['.acceleration-copy small','.game-heading small','.qos-live>strong']){
+      const label=page.querySelector(selector);
+      if(label)label.textContent='更新失败，显示上次读数';
+    }
+  }
   const traffic=classification();
   async function run(control,work) {
     if(pending)return;
+    revision++;
     pending=true;
     try {await apply(control,null,work);} finally {pending=false;}
   }
-  function draw(q,error) {
+  function draw(raw,error) {
+    const q=liveData(raw);
+    if(timer!==null){clearTimeout(timer);timer=null;}
+    if(outdated(q) || !q?.enabled || q.profile!==shown?.profile || q.peer!==shown?.peer)base=null;
+    blocked=outdated(q);
     shown=q;
+    schedule();
     const last=page.querySelector('button:focus')?.dataset.key;
     const wasEnabled=page.querySelector('.smart-modes');
-    const refresh=button('刷新状态',e=>run(e.currentTarget,async()=>draw(await call('hnat_qos',{}))),{icon:'refresh-cw'});
+    const refresh=button('刷新状态',e=>run(e.currentTarget,async()=>{try{draw(await call('hnat_qos',{}));}catch(err){markStale();throw err;}}),{icon:'refresh-cw'});
     refresh.dataset.key='refresh';
-    if(!q?.available){
+    if(q?.available!==true || typeof q.enabled!=='boolean'){
       page.replaceChildren(pageMessage('无法读取硬件队列',error||'当前驱动或账户不支持智能网络中心。',{action:refresh}));
       return;
     }
     const smart=capable(q);
     const save=(control,enabled,id=q.profile,peer=q.peer)=>run(control,async()=>{
+      if(blocked || !page.contains(control))return;
       if (control.matches('[role="switch"]')) control.setAttribute('aria-checked',String(enabled));
       const change={mode:enabled?'on':'off',expected:q.enabled?'on':'off',
         ...(smart?{profile:id,expected_profile:q.profile}:{}),...(q.peer?{peer,expected_peer:q.peer}:{})};
@@ -248,31 +285,33 @@ export function qosPage(details,{call,apply,clients=[],refreshNotices}) {
       }
     });
     const toggle=el('button',{type:'button',class:'ios-switch',role:'switch','data-key':'toggle',
-      'aria-label':'智能网络中心','aria-checked':String(q.enabled),
+      disabled:blocked||!supports('hnat_qos_save'),'aria-label':'智能网络中心','aria-checked':String(q.enabled),
       onclick:e=>save(e.currentTarget,!q.enabled)},el('span',{class:'switch-track','aria-hidden':'true'},el('span')));
-    const state=!q.enabled?'已关闭':!q.active?'等待硬件流卸载':q.profile==='0'&&q.interactive?'交互保护中':'硬件队列已就绪';
+    const state=schedulingState(q);
     const options=profiles.map(([title,glyph,desc],i)=>{
       const id=String(i), selected=q.profile===id;
-      const choice=smart&&q.enabled;
-      return el(choice?'button':'div',choice?{type:'button',class:'smart-item','data-key':'p'+id,
+      const choice=smart&&q.enabled&&supports('hnat_qos_save');
+      return el(choice?'button':'div',choice?{type:'button',class:'smart-item',disabled:blocked,'data-key':'p'+id,
         'aria-pressed':String(selected),onclick:e=>{if(!selected)void save(e.currentTarget,true,id);}}:{class:'smart-item'},
         el('span',{class:'setting-symbol'},icon('qos-'+glyph)),
         el('span',{class:'smart-copy'},el('strong',{},title),el('small',{},desc)),
         choice&&selected?icon('check'):null);
     });
-    const modes=smart?(q.enabled?card('调度模式',el('div',{class:'smart-modes',role:'group','aria-label':'调度模式'},options),hint(q.active?'选择后立即应用，无需重启。已有连接可能在重新分类后切换队列。':'当前仅保存策略，硬件流卸载就绪后开始调度。')):null):
+    const modes=smart?(q.enabled?card('调度模式',el('div',{class:'smart-modes',role:'group','aria-label':'调度模式'},options),hint(blocked?'数据已过期，请刷新后调整策略。':q.active?'选择后立即应用，无需重启。已有连接可能在重新分类后切换队列。':'当前仅保存策略，硬件流卸载就绪后开始调度。')):null):
       card('调度模式',el('div',{class:'smart-legacy'},el('strong',{},'当前固件支持基础调度'),
         hint('按数据包的 DSCP 标记分配队列。切换智能模式需要更新驱动。')),
         el('details',{class:'smart-preview',open:!!page.querySelector('.smart-preview[open]')},
           el('summary',{},el('span',{},'预览四种智能模式')),el('div',{class:'smart-modes'},options)));
     const measure=button(base?'查看累计':'开始测量',e=>run(e.currentTarget,async()=>{
-      const next=await call('hnat_qos',{});
-      base=base?null:next.metrics;
+      let next;
+      try{next=await call('hnat_qos',{});}catch(err){markStale();throw err;}
+      base=base?null:liveData(next)?.metrics;
       draw(next);
     }));
+    measure.disabled=blocked;
     measure.dataset.key='measure';
     let device=null;
-    if(q.peer && q.enabled && q.profile!=='1'){
+    if(supports('hnat_qos_save') && q.peer && q.enabled && q.profile!=='1'){
       const names={auto:'自动识别'};
       for(const c of clients){
         const mac=String(c.mac||'').toLowerCase();
@@ -281,6 +320,7 @@ export function qosPage(details,{call,apply,clients=[],refreshNotices}) {
       }
       if(!names[q.peer])names[q.peer]=q.peer+' · 未在列表中';
       const pick=select('peer',names,q.peer);
+      pick.disabled=blocked;
       pick.onchange=()=>save(pick,true,q.profile,pick.value);
       device=card(null,el('div',{class:'qos-preferred settings-form'},field('优先设备',pick),
         hint('智能均衡下，优先设备的交互和已识别的影音流量共享优先额度。大文件按普通流量调度。')));
@@ -298,43 +338,43 @@ export function qosPage(details,{call,apply,clients=[],refreshNotices}) {
   }
   draw(details?.data,details?.error);
   async function refreshLive(){
+    timer=null;
     if(!page.isConnected)return;
-    if(!pending && !document.hidden && shown?.enabled){
-      const old=page.firstChild;
+    if(pending || document.hidden){schedule();return;}
+    polling=true;
+    try {
+      const old=page.firstChild,started=revision;
       try {
-        const next=await call('hnat_qos',{});
-        if(page.isConnected && !pending && page.firstChild===old){
-          if(['available','active','enabled','profile','peer'].some(k=>shown[k]!==next[k])){
+        const next=liveData(await call('hnat_qos',{}));
+        if(page.isConnected && !pending && revision===started && page.firstChild===old){
+          if((blocked&&!outdated(next))||outdated(shown)!==outdated(next)||!!shown.metrics!==!!next.metrics||JSON.stringify(shown.bindings)!==JSON.stringify(next.bindings)||['available','active','enabled','profile','peer'].some(k=>shown[k]!==next[k])){
             if(!page.querySelector('.qos-preferred :focus'))draw(next);
+            else markStale();
           }else{
             if(base && serviceTypes.some(([k])=>next.metrics?.[k]<base[k])){
               base=null;
               draw(next);
-              return setTimeout(refreshLive,5000);
+              return;
             }
             traffic.update(next.metrics,base);
             const panel=page.querySelector('.game-panel')?.closest('.card');
             if(panel && next.enabled)panel.replaceWith(gamePanel(next,base));
             const live=page.querySelector('.qos-live')?.closest('.card');
             const nextLive=feedback(next,base);
-            if(Boolean(live)!==Boolean(nextLive)){draw(next);return setTimeout(refreshLive,5000);}
+            if(Boolean(live)!==Boolean(nextLive)){draw(next);return;}
             if(live)live.replaceWith(nextLive);
             const detail=page.querySelector('.acceleration-copy small');
-            if(detail && next.active)detail.textContent=next.profile==='0'&&next.interactive?'交互保护中':'硬件队列已就绪';
+            if(detail)detail.textContent=schedulingState(next);
           }
         }
       } catch {
-        if(page.firstChild!==old || pending)return setTimeout(refreshLive,5000);
-        traffic.stale();
-        const gameStatus=page.querySelector('.game-heading small');
-        if(gameStatus)gameStatus.textContent='更新失败，显示上次读数';
-        const label=page.querySelector('.qos-live>strong');
-        if(label)label.textContent='更新失败，以下为上次读数';
+        if(revision===started && page.firstChild===old && !pending)markStale();
       }
+    } finally {
+      polling=false;
+      if(page.isConnected)schedule();
     }
-    if(page.isConnected)setTimeout(refreshLive,5000);
   }
-  setTimeout(refreshLive,5000);
   return page;
 }
 
@@ -346,6 +386,10 @@ function amount(n) {
     return n.toLocaleString('zh-CN',{maximumFractionDigits:2})+' '+units[i];
 }
 
+function counter(n,unit=''){
+  return Number.isSafeInteger(n)&&n>=0 ? n.toLocaleString('zh-CN')+unit : '—';
+}
+
 function hardwareCounters(data, live) {
   const m=data.metrics || {};
   const pair=(prefix,label)=>[label,amount(m[prefix+'_up'])+' / '+amount(m[prefix+'_down'])];
@@ -353,10 +397,10 @@ function hardwareCounters(data, live) {
     .filter(([key])=>m[key+'_up']!=null || m[key+'_down']!=null)
     .map(([key,label])=>pair(key,label));
   const moves=[['queue_moves','触发重新分队'],['queue_deferred','等待下一次采样确认']]
-    .filter(([key])=>m[key]!=null).map(([key,label])=>[label,m[key].toLocaleString('zh-CN')+' 次']);
+    .filter(([key])=>m[key]!=null).map(([key,label])=>[label,counter(m[key],' 次')]);
   const faults=[['recoveries','无线恢复尝试'],['rebuilds','终端状态重建请求'],['failures','无线恢复失败'],
     ['tx_busy','基带发送队列忙'],['dma_fail','DMA 映射失败'],['length_events','报文长度异常'],['fallbacks','长度异常回退']]
-    .filter(([key])=>m[key]!=null).map(([key,label])=>[label,m[key].toLocaleString('zh-CN')+' 次']);
+    .filter(([key])=>m[key]!=null).map(([key,label])=>[label,counter(m[key],' 次')]);
   const usb=[];
   if (data.usb_attached ?? (data.usb_flowtable!=null || m.usb_binds!=null)) {
     const state=data.usb_carrier===false?'等待连接':data.usb_carrier!==true?'连接状态未知':
@@ -365,7 +409,7 @@ function hardwareCounters(data, live) {
     const bytes=key=>amount(m[key]).replace(' ','\u00a0');
     const count=(key,unit=' 包')=>Number.isFinite(m[key])?m[key].toLocaleString('zh-CN')+unit:'—';
     usb.push(
-      ['USB 连接',[data.usb_protocol?.toUpperCase(),state].filter(Boolean).join(' · ')],
+      ['USB 连接',[typeof data.usb_protocol==='string'?data.usb_protocol.toUpperCase():null,state].filter(Boolean).join(' · ')],
       ['发送队列',data.usb_egress_qos==null?'—':data.usb_egress_qos?'CAKE':'默认队列'],
       ['蜂窝上行 / 下行',bytes('usb_cell_up')+' / '+bytes('usb_cell_down')],
       ['有线上行 / 下行',bytes('usb_wired_up')+' / '+bytes('usb_wired_down')],
@@ -399,22 +443,20 @@ function hardwareCounters(data, live) {
 }
 
 export function accelerationStats(data, open, live) {
-  if (!data?.available) return null;
+  if (data?.available!==true) return null;
+  if (outdated(data)) return card(null,hint('转发统计已过期，请刷新状态。'));
   const links=[
     ['wed_rx','2.4 / 5 GHz 接收引擎','已就绪','未启用'],
     ['wed_rx_hif2','6 GHz 接收引擎','已就绪','未启用']
-  ].filter(([key])=>data[key]!=null).map(([key,name,on,off])=>[name,data[key]?on:off]);
+  ].filter(([key])=>data[key]!=null).map(([key,name,on,off])=>[name,data[key]===true?on:data[key]===false?off:'未知']);
   const paths=[
     ['cellular','蜂窝网络出口'],['wifi','Wi-Fi 出口'],['wired','有线网络出口'],
     ['wifi_to_cellular','Wi-Fi → 蜂窝'],['cellular_to_wifi','蜂窝 → Wi-Fi'],
     ['modem_priority_packets','基带优先发送']
   ].filter(([key])=>data.paths?.[key]!=null)
-    .map(([key, label])=>[label,data.paths[key].toLocaleString('zh-CN')+(key==='modem_priority_packets'?' 包':' 次')]);
-  const queues=data.bindings ? [
-    ['高优先级',data.bindings.priority.toLocaleString('zh-CN')],
-    ['普通',data.bindings.normal.toLocaleString('zh-CN')],
-    ['后台',data.bindings.bulk.toLocaleString('zh-CN')]
-  ] : [];
+    .map(([key, label])=>[label,counter(data.paths[key],key==='modem_priority_packets'?' 包':' 次')]);
+  const queues=data.bindings ? [['priority','高优先级'],['normal','普通'],['bulk','后台']]
+    .map(([key,label])=>[label,counter(data.bindings[key])]) : [];
   return card(null,
     el('details',{class:'acceleration-stats',open},
       el('summary',{},el('span',{},'转发状态与队列统计')),
@@ -424,4 +466,19 @@ export function accelerationStats(data, open, live) {
         paths.length?el('section',{},el('h3',{},'流量绑定'),statusList(paths)):null,
         queues.length?el('section',{},el('h3',{},'队列分配'),statusList(queues)):null,
         paths.length||queues.length?hint('数据自本次启动累计，硬件计数更新有延迟。连接重新绑定会再次计入次数。'):null)));
+}
+
+export function schedulingState(q){
+  if(q?.stale===true || q?.metrics?.stale===true)return '数据已过期';
+  if(q?.available===false)return '不可用';
+  if(q?.enabled===false)return '已关闭';
+  if(q?.enabled!==true)return '状态未知';
+  if(q.metrics?.queue_fault)return '硬件队列回读异常';
+  if(typeof q.active!=='boolean')return '状态未知';
+  if(q.active!==true)return '等待硬件流卸载';
+  if(q.profile==='0' && Number.isSafeInteger(q.metrics?.game_flows) && q.metrics.game_flows>0)
+    return q.interactive===true?'已识别游戏流量 · 交互保护中':'已识别游戏流量';
+  if(q.profile==='0' && q.interactive===true)return '交互保护中';
+  const count=q.metrics?.sampled??q.metrics?.handshake_samples;
+  return Number.isSafeInteger(count) && count>0?'调度运行中':'已配置硬件卸载';
 }

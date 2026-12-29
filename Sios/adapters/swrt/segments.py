@@ -198,12 +198,6 @@ fn runtime_on(expected:Option<u16>,restoring:bool,tags:&[(String,u16)],exists:bo
     tag('        BASE\n    };','        base\n    };')
     # The stock RPC can omit empty policies. Trust only the effective
     # default jump and the matching, fully decoded MARK chain.
-    section('multiwan/aggregate','    let Some(policies) = live["policies"]','    match rules("mwan3_rules")', '''    if !live["interfaces"].is_object(){return;}
-    if live["policies"].is_null(){live["policies"]=json!({});}
-    if !live["policies"].is_object(){return;}
-    if live["policies"]["ipv4"].is_null(){live["policies"]["ipv4"]=json!({});}
-    let Some(policies)=live["policies"]["ipv4"].as_object_mut() else{return;};
-''')
     add('multiwan/aggregate','''
 #[test]
 fn swrt_qmodem_aggregate(){

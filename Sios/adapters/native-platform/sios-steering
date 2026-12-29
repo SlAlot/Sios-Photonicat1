@@ -1,0 +1,11 @@
+#!/bin/sh /etc/rc.common
+START=97
+STOP=03
+USE_PROCD=1
+start_service() {
+    [ -e /proc/sys/net/core/rps_sock_flow_entries ] || return 0
+    procd_open_instance
+    procd_set_param command /usr/libexec/sios/steering
+    procd_set_param respawn 3600 10 5
+    procd_close_instance
+}

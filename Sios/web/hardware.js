@@ -244,7 +244,7 @@ export function hardwarePage(section, details, call, host=null) {
   const titles = {buttons:'设备按键',lights:'设备灯光',usb:'USB 功能'};
   let data = details?.data;
   if (!data?.ok) return settingsPage(card(titles[section],hint(details?.error || '正在读取硬件状态…')));
-  if(!host&&!supports('hardware_save')){
+  if(!host&&(!supports('hardware_save')||(section==='usb'&&feature('usb_mode_readonly')))){
     const state=section==='lights'?(data.dark?'灯光已关闭':'灯光已开启'):section==='usb'?[data.usb_mode,data.usb_profile].filter(Boolean).join(' · '):[actions[data.front],actions[data.wps]].filter(Boolean).join(' · ');
     return settingsPage(card(titles[section],hint(state||'暂无数据'),hint('当前账号或设备仅支持查看。')));
   }
@@ -376,7 +376,7 @@ export function hardwarePage(section, details, call, host=null) {
   return settingsPage(usbCard || card(titles[section],form),diskSection);
 }
 
-import {supports} from './features.js';
+import {supports,feature} from './features.js';
 export function rebootSchedulePage(details, call) {
   let saved = details?.data;
   if (!saved) return settingsPage(card('定时重启', hint(details?.error || '正在读取重启计划…')));

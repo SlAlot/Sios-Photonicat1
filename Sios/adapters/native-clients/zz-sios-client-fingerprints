@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keep custom dnsmasq instances and user directives intact.
+[ "$(uci -q get 'dhcp.@dnsmasq[0]')" = dnsmasq ] || exit 0
+uci -q get 'dhcp.@dnsmasq[1]' >/dev/null && exit 0
+[ -z "$(uci -q get 'dhcp.@dnsmasq[0].extraconftext')" ] || exit 0
+uci -q set 'dhcp.@dnsmasq[0].extraconftext=script-on-renewal' && uci -q commit dhcp

@@ -3,6 +3,10 @@ from threading import Thread
 import os
 from playwright.sync_api import sync_playwright
 from demo import server
+import demo
+from pathlib import Path
+if os.environ.get('SWRT_WEB'):
+    demo.WEB=Path(os.environ['SWRT_WEB']).resolve()
 
 with sync_playwright() as pw:
     browser=pw.chromium.launch(channel=os.getenv('SIOS_BROWSER'))

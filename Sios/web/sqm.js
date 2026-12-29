@@ -1,4 +1,5 @@
-import {profiles,applyPolicy} from './hnat-qos.js';
+import {supports} from './features.js';
+import {profiles,applyPolicy,outdated,schedulingState} from './hnat-qos.js';
 import {bytes} from './display.js';
 import {button,icon,el,card,field,formSection,hint,select,settingsPage} from './ui.js';
 
@@ -13,23 +14,24 @@ const row=(...items)=>el('div',{class:'sq-row'},items);
 const metrics=pairs=>el('dl',{class:'sq-metrics'},pairs.map(([k,v])=>el('div',{},el('dt',{},k),el('dd',{},v))));
 
 function hardware(data,{call,apply,refresh}){
-  const q=data.hnat_qos;
+  let q=data.hnat_qos;
   const state=el('span',{class:'sq-state',role:'status'});
   const desc=hint('');
   const totals=el('div',{class:'sq-totals'});
-  const choices=profiles.map(([name],i)=>el('button',{type:'button',onclick:e=>change(e.currentTarget,String(i))},name));
+  const choices=profiles.map(([name],i)=>el('button',{type:'button',disabled:!supports('hnat_qos_save'),onclick:e=>change(e.currentTarget,String(i))},name));
   const modes=el('div',{class:'sq-modes',role:'group','aria-label':'调度模式'},choices);
   const reload=button('刷新',()=>refresh(),{icon:'refresh-cw'});
   const paint=()=>{
-    state.textContent=!q?.available?'状态未知':!q.enabled?'已关闭':q.active?'运行中':'等待硬件卸载';
-    state.dataset.active=String(!!q?.active);
-    modes.hidden=!q?.enabled||!profiles[q.profile];
+    const fresh=q?.available===true && !outdated(q) && !data.hnat_qos_error;
+    state.textContent=outdated(q)?'数据已过期':fresh?schedulingState(q):'状态未知';
+    state.dataset.active=String(fresh && q.enabled===true && q.active===true && !q.metrics?.queue_fault);
+    modes.hidden=!fresh || q.enabled!==true || !profiles[q.profile];
     choices.forEach((item,i)=>item.setAttribute('aria-pressed',String(String(i)===q?.profile)));
-    desc.textContent=data.hnat_qos_error||(!q?.available?'无法读取硬件队列，请稍后刷新。':
+    desc.textContent=data.hnat_qos_error||(!fresh?'无法读取硬件队列，请稍后刷新。':
       !q.enabled?'在智能网络中心开启调度后，即可选择模式。':
       profiles[q.profile]?.[2]||'当前设备使用基础调度。');
-    const b=q?.bindings;
-    if(!b){totals.replaceChildren(hint('暂时无法读取绑定次数。'));return;}
+    const b=fresh && q.bindings;
+    if(!b || ![b.priority,b.normal,b.bulk].every(n=>Number.isSafeInteger(n)&&n>=0)){totals.replaceChildren(hint('暂时无法读取绑定次数。'));return;}
     const values=[b.priority,b.normal,b.bulk];
     const sum=values.reduce((a,v)=>a+v,0);
     const track=el('div',{class:'sq-track','aria-hidden':'true'},values.map(v=>{
@@ -39,7 +41,7 @@ function hardware(data,{call,apply,refresh}){
       hint(sum?'累计 '+count(sum)+' 次流绑定，同一连接可能多次绑定。':'暂无流绑定记录。'));
   };
   async function change(control,id){
-    if(id===q.profile||modes.hasAttribute('aria-busy'))return;
+    if(modes.hidden||id===q.profile||modes.hasAttribute('aria-busy'))return;
     modes.setAttribute('aria-busy','true');
     reload.disabled=true;
     try {
@@ -47,9 +49,9 @@ function hardware(data,{call,apply,refresh}){
         try{
           const result=await applyPolicy(call,{mode:'on',expected:'on',profile:id,expected_profile:q.profile,
             ...(q.peer?{peer:q.peer,expected_peer:q.peer}:{})});
-          Object.assign(q,result);
+          q=result;
         }catch(error){
-          try{Object.assign(q,await call('hnat_qos',{}));}catch{q.available=false;q.enabled=false;}
+          try{q=await call('hnat_qos',{});}catch{q=null;}
           throw error;
         }finally{paint();}
       });
@@ -65,7 +67,7 @@ function hardware(data,{call,apply,refresh}){
 function direction(label,q,missing){
   if(!q)return el('div',{class:'sq-dir sq-empty'},el('strong',{},label),hint(missing));
   return el('div',{class:'sq-dir'},
-    row(el('strong',{},label),el('span',{},q.device+' · '+q.kind.toUpperCase())),
+    row(el('strong',{},label),el('span',{},(q.device||'—')+' · '+(typeof q.kind==='string'?q.kind.toUpperCase():'—'))),
     metrics([['带宽上限',q.unlimited?'不限速':mbps(q.rate)],['峰值延迟',Number.isFinite(q.peakUs)?count(q.peakUs/1000)+' ms':'—'],
       ['等待发送',count(q.queued)+' 包 · '+bytes(q.backlog)],
       ['已发送包数',count(q.packets)],['队列丢包',count(q.drops)],['ECN 标记',count(q.marks)]]));
@@ -81,7 +83,7 @@ function line({id,device,queues:q}){
 export function sqmPage(data,route,form,actions){
   const acceleration=link('硬件加速','#internet/acceleration');
   const page=(...items)=>{
-    const screen=settingsPage(hardware(data,actions),items);
+    const screen=settingsPage(supports('hnat_qos')&&(data.hnat_qos?.available||data.hnat_qos_error)?hardware(data,actions):null,items);
     screen.classList.add('sq-page');
     return screen;
   };

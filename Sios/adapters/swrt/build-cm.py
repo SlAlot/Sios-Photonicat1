@@ -2,9 +2,10 @@
 import hashlib, os, shutil, subprocess, sys
 from pathlib import Path
 from qmodem import once
+from swrt_inputs import QMI_THREAD
 
 source,work,dest=map(lambda p:Path(p).resolve(),sys.argv[1:])
-if hashlib.sha256((source/'QMIThread.c').read_bytes()).hexdigest()!='845ecaebf9dbb796147d38f9536c5332e9b1f0f47b59c8331c08ee678c4b848f':
+if hashlib.sha256((source/'QMIThread.c').read_bytes()).hexdigest()!=QMI_THREAD:
     raise ValueError('Check pinned QModem source revision')
 work.mkdir()
 for p in source.iterdir():

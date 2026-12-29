@@ -90,7 +90,7 @@ pub const METHODS: &[&str] = &[
     "ota_status",
     "ota",
 ];
-const KINDS: &[(&str, &str)] = &[
+pub(crate) const KINDS: &[(&str, &str)] = &[
     ("wifi", "wireless"),
     ("wifi_power", "wifi_power"),
     ("wifi_radio", "wifi_radios"),
@@ -187,7 +187,11 @@ fn invoke(binary: &str, m: &str, args: &Value, token: &str) -> Result<Value> {
 fn file(path: &str) -> bool {
     Path::new(path).is_file()
 }
+fn board_power() -> Option<Value> {
+    crate::BOARD.power().then(|| power::read().ok()).flatten()
+}
 fn usb() -> Option<Vec<Value>> {
+    if !crate::BOARD.host() { return None; }
     let mut rows = vec![];
     let mut host = false;
     for entry in fs::read_dir("/sys/bus/usb/devices").ok()?.flatten() {
@@ -257,15 +261,15 @@ fn disabled_lan_ap_is_still_manageable() {
 
 fn equipment(m: &str) -> bool {
     match m {
-        "hardware_status" => usb().is_some() || power::read().is_ok(),
-        "hardware_save" => power::read().is_ok(),
+        "hardware_status" => usb().is_some() || board_power().is_some(),
+        "hardware_save" => board_power().is_some(),
         "ota_status" | "ota" => file("/usr/libexec/swrt-upgrade"),
         "overview" | "device_identity" | "system_time" | "logout" | "capabilities" => true,
         _ if !file(ENGINE) => false,
         "agent_status" | "agent_action" => file("/etc/init.d/sios-agent"),
         "cellular_quota_save" => file("/var/run/sios-swrt-traffic.json") && equipment("cellular"),
         "multiwan" | "aggregation" => {
-            file("/etc/init.d/mwan3") && file("/etc/hotplug.d/iface/95-swrt-qmodem-mwan")
+            file("/etc/init.d/sios-multiwan") && !file("/etc/init.d/mwan3") && file("/usr/bin/ping") && file("/usr/sbin/nft") && file("/etc/hotplug.d/iface/95-swrt-qmodem-mwan")
         }
         "modems"
         | "cellular"
@@ -334,7 +338,7 @@ fn equipment(m: &str) -> bool {
     }
 }
 pub fn discover(profile: &mut Value, allowed: &[&str]) {
-    let power = allowed.contains(&"hardware_status") && power::read().is_ok();
+    let power = allowed.contains(&"hardware_status") && board_power().is_some();
     let host = allowed.contains(&"hardware_status") && usb().is_some();
     let disk = host && file("/usr/libexec/swrt-disk-keepalive") && disk::read().is_ok();
     if allowed.contains(&"wireless") && file(ENGINE) {
@@ -351,7 +355,7 @@ pub fn discover(profile: &mut Value, allowed: &[&str]) {
         .copied()
         .filter(|m| match *m {
             "hardware_status" => power || host,
-            "hardware_save" => power || disk,
+            "hardware_save" => (power && crate::BOARD.power_write()) || disk,
             "modem_at" => {
                 allowed.contains(&"cellular")
                     && allowed.contains(&"panel_control")
@@ -435,7 +439,10 @@ pub fn discover(profile: &mut Value, allowed: &[&str]) {
 pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) -> Result<Value> {
     match m {
         "overview" => {
-            let mut v = engine(m, args, token).or_else(|_| crate::device::handle(m, args, &can))?;
+            let mut v = if args["clients_only"]=="1" {
+                if !can("client_access"){return Ok(json!({"devices":[]}));}
+                engine(m,args,token)?
+            } else {engine(m, args, token).or_else(|_| crate::device::handle(m, args, &can))?};
             v["version"]=json!(env!("CARGO_PKG_VERSION"));
             v["firmware_version"]=json!(concat!("Sios-",env!("CARGO_PKG_VERSION")));
             if !can("wired") {
@@ -463,7 +470,7 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
                 return Ok(v["lan"].clone());
             }
             if can("hardware_status") {
-                v["power"] = json!(power::read().ok())
+                v["power"] = json!(board_power())
             }
             if v["board"]["model"].is_null() {
                 v["board"] = crate::device::handle("device_identity", &json!({}), |_| false)?
@@ -471,15 +478,10 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
             return Ok(v);
         }
         "multiwan" | "aggregation" => {
-            let mut result=engine(m,args,token)?;
-            if result["supported"]==false && call("uci","get",json!({"config":"mwan3"})).ok()
-                .is_some_and(|db|db["values"]["swrt_failover"]["use_member"]==json!(["wired"])) {
-                result["reason"]=json!("等待 QModem 建立蜂窝 IPv4 线路。请先检查自动拨号和 SIM 卡状态，连接后重新打开本页。");
-            }
-            return Ok(result);
+            return engine(m, args, token);
         }
         "hardware_status" => {
-            let power = power::read().ok();
+            let power = board_power();
             let devices = usb();
             if power.is_none() && devices.is_none() {
                 return Err(offline());

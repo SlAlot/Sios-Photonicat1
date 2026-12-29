@@ -2,6 +2,7 @@
 START=98
 USE_PROCD=1
 start_service() {
+    mkdir -p /var/run/sios-observe && chmod 700 /var/run/sios-observe || return 1
     mkdir -p /etc/sios
     chmod 700 /etc/sios
     procd_open_instance ports

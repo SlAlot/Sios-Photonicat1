@@ -85,6 +85,9 @@ pub fn read(snapshot: &Snapshot) -> Result<Value> {
     let (_, row) = defaults(snapshot)?;
     Ok(json!({
         "supported": Path::new("/sbin/fw4").exists(),
+        "hardware_flow_supported": false,
+        "ethernet_offload": run("/usr/libexec/sios-gmac", &[]).ok()
+            .and_then(|s| serde_json::from_str::<Vec<Value>>(&s).ok()),
         "mode": configured(row)?,
         "running_mode": runtime().ok(),
         "proxy_policy": {
@@ -99,16 +102,17 @@ pub fn read(snapshot: &Snapshot) -> Result<Value> {
 }
 
 pub fn plan(args: &Value, snapshot: &Snapshot) -> Result<Plan> {
+
+    let (mode, software, hardware) = match args["mode"].as_str() {
+        Some("off") => ("off", "0", "0"),
+        Some("software") => ("software", "1", "0"),
+        Some("hardware") => return Err(Error::new("unsupported", "当前网卡驱动不支持硬件流卸载。")),
+        _ => return Err(Error::new("invalid_input", "请选择有效的流量卸载模式。")),
+    };
     if !Path::new("/sbin/fw4").exists() {
         return Err(Error::unavailable("firewall4"));
     }
     let (id, row) = defaults(snapshot)?;
-    let (mode, software, hardware) = match args["mode"].as_str() {
-        Some("off") => ("off", "0", "0"),
-        Some("software") => ("software", "1", "0"),
-        Some("hardware") => ("hardware", "1", "1"),
-        _ => return Err(Error::new("invalid_input", "请选择有效的流量卸载模式。")),
-    };
     if args["expected"] != configured(row)? {
         return Err(Error::new("conflict", "加速模式已变更，请重新读取。"));
     }
@@ -135,4 +139,10 @@ pub fn verify(snapshot: &Snapshot) -> Result<()> {
         return Err(Error::new("unavailable", "防火墙流表正在更新。"));
     }
     Ok(())
+}
+
+#[test]
+fn reject_unavailable_hardware_even_on_direct_rpc() {
+    let err = plan(&json!({"mode":"hardware","expected":"software"}),&Snapshot::default()).err().unwrap();
+    assert!(err.message().contains("不支持硬件流卸载"));
 }

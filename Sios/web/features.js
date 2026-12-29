@@ -34,7 +34,7 @@ const specials={
   'internet/cellular/mobile-network':'mobile_network_status','internet/cellular/modem':'modem_flash_status',
   'internet/cellular/dial':'modem_action','wifi/guest':'guest','wifi/radios':'wifi_radios',
   'wifi/radio':'wifi_radios','wifi/power':'wifi_power','wifi/scan':'wifi_share',
-  'devices/access':'client_access','devices/paused':'client_access','devices/dhcp':'lan',
+  'devices/ports':'wired','devices/access':'client_access','devices/paused':'client_access','devices/dhcp':'lan',
   'devices/name':'client_alias_set','devices/platform':'client_platform_set',
 };
 export function visible(path){

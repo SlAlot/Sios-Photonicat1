@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory() as tmp:
         models=json.loads((root/'usr/share/qmodem/modem_support.json').read_text())['modem_support']
         for bus in ('usb','pcie'):
             assert models[bus]['rm550v-gl']==(models[bus].get('rm551-gl') or models[bus]['rm551e-gl'])
-        for file in ['usr/bin/quectel-CM-M','usr/bin/modem_scand','etc/rc.d/S99qmodem_network','etc/rc.d/S19mwan3','usr/lib/iptables/libxt_statistic.so']:
+        for file in ['usr/bin/quectel-CM-M','usr/bin/modem_scand','etc/rc.d/S99qmodem_network','etc/rc.d/S96sios-multiwan','usr/bin/ping','usr/sbin/nft']:
             assert (root/file).is_file(),file
         for name in ['qmi_wwan','xt_statistic','xt_mark','nft_compat']:
             assert list(root.glob('lib/modules/*/'+name+'.ko')),name
@@ -141,7 +141,7 @@ auth=none
     assert get('network.6_1.proto')=='dhcp' and get('network.6_1v6.proto')=='dhcpv6'
     assert get('network.6_1.device')=='wwan7' and get('network.6_1v6.device')=='@6_1'
     assert {'6_1','6_1v6'} <= set(get('firewall.@zone[1].network').split())
-    hook=(root/'etc/hotplug.d/iface/95-swrt-qmodem-mwan').read_text().replace('/etc/init.d/mwan3',tmp+'/reload').replace('/var/lock/',tmp+'/')
+    hook=(root/'etc/hotplug.d/iface/95-swrt-qmodem-mwan').read_text().replace('/etc/init.d/sios-multiwan',tmp+'/reload').replace('/var/lock/',tmp+'/')
     tool('hook',hook)
     for interface in ['6_1v6','6_1','6_1']:
         run('env','ACTION=ifup','INTERFACE='+interface,'./hook')
@@ -170,4 +170,4 @@ auth=none
     setval('network.6_1.modem_config','foreign')
     assert sp.run(['./connect','ip'],cwd=tmp,env=env).returncode!=0
     assert get('network.6_1.modem_config')=='foreign'
-    print('PASS ARM64 UCI + QModem boot, crash, manual off, auto/manual/auto APN, CM args, raw-IP, DHCP, IPv6-only, ownership, repeated MWAN3 hotplug')
+    print('PASS ARM64 UCI + QModem boot, crash, manual off, auto/manual/auto APN, CM args, raw-IP, DHCP, IPv6-only, ownership, repeated UCI member hotplug')

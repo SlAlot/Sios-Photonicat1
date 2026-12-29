@@ -94,6 +94,21 @@ struct Cached {
     value: Value,
     finished: Instant,
 }
+const MAX_JOBS: usize = 4;
+
+fn poll_delay(interval: u64, misses: u32) -> Duration {
+    // Keep successful discovery responsive. Cap idle or failed polling,
+    // and never change the user's active sample interval.
+    Duration::from_secs((interval << misses.min(4)).min(30))
+}
+
+#[test]
+fn discovery_backoff_is_bounded_and_resets() {
+    assert_eq!(poll_delay(3, 0).as_secs(), 3);
+    assert_eq!(poll_delay(3, 2).as_secs(), 12);
+    assert_eq!(poll_delay(30, u32::MAX).as_secs(), 30);
+}
+
 struct State {
     entries: Vec<Entry>,
     sequence: u64,
@@ -135,11 +150,13 @@ fn id(modem: &Value) -> Result<&str> {
         .filter(|s| !s.is_empty() && s.len() <= 128)
         .ok_or_else(failed)
 }
-fn signature(modem: &Value) -> Value {
+pub(crate) fn signature(modem: &Value) -> Value {
     json!([
         modem["port"],
         modem["model"],
         modem["instance"],
+        modem["sampleEpoch"],
+        modem["sampleChanging"],
         modem["infoTransport"],
         modem["manufacturer"],
         modem["platform"],
@@ -243,7 +260,7 @@ impl Sampler {
             if state.stopping || !current(&state, &key, entry.generation) {
                 return Ok(json!({"accepted":false,"busy":false}));
             }
-            if state.jobs.contains_key(&key) || state.jobs.len() >= 4 {
+            if state.jobs.contains_key(&key) || state.jobs.len() >= MAX_JOBS {
                 return Ok(json!({"accepted":false,"busy":true}));
             }
             if state.cache.get(&key).is_some_and(|c| {
@@ -316,6 +333,9 @@ impl Sampler {
         }
     }
     fn collect(&self, entry: &Entry) -> Result<()> {
+        if entry.modem["sampleChanging"] == true {
+            return Err(PanelError::new("AT_READ_DEFERRED", 503));
+        }
         let key = id(&entry.modem)?;
         if entry.modem["infoTransport"] == "qmodem-rpc"
             || entry.modem["infoTransport"] == crate::luoye_info::PROVIDER
@@ -565,6 +585,7 @@ impl Sampler {
             {
                 crate::qmodem_info::retain_inventory(&mut value, &previous.value);
             }
+            crate::observations::radio(&entry.modem,&value,wall_ms());
             state.cache.insert(
                 key.to_owned(),
                 Cached {
@@ -604,6 +625,7 @@ impl Sampler {
                 value["partial"] = json!(true);
             }
         }
+        crate::observations::radio(&entry.modem,&value,wall_ms());
         state.cache.insert(
             key.to_owned(),
             Cached {
@@ -706,9 +728,11 @@ impl Sampler {
             let mut state = self.state.lock().map_err(|_| failed())?;
             let count = state.entries.len();
             let start = if count == 0 { 0 } else { state.cursor % count };
+            let mut scanned = 0;
             let rows = state.entries[start..]
                 .iter()
                 .chain(&state.entries[..start])
+                .inspect(|_| scanned += 1)
                 .filter(|e| {
                     e.modem["shared"] == true
                         || e.modem["infoTransport"] == "qmodem-rpc"
@@ -717,9 +741,10 @@ impl Sampler {
                             && e.modem["channelReady"] == true
                             && e.modem["identityVerified"] == true
                 })
+                .take(MAX_JOBS)
                 .cloned()
                 .collect::<Vec<_>>();
-            state.cursor = start + 4;
+            state.cursor = start + scanned;
             rows
         };
         for entry in rows {
@@ -728,18 +753,25 @@ impl Sampler {
         Ok(())
     }
     pub fn run(self: &Arc<Self>) -> Result<()> {
+        let mut misses = 0u32;
         loop {
             if self.state.lock().map_err(|_| failed())?.stopping {
                 return Ok(());
             }
-            if let Err(e) = self.tick() {
+            let result = self.tick();
+            if let Err(ref e) = result {
                 self.events.record("discovery", e.code);
             }
             let state = self.state.lock().map_err(|_| failed())?;
             if state.stopping {
                 return Ok(());
             }
-            let delay = Duration::from_secs(state.interval);
+            misses = if result.is_err() || state.entries.is_empty() {
+                misses.saturating_add(1)
+            } else {
+                0
+            };
+            let delay = poll_delay(state.interval, misses);
             let interval = state.interval;
             let _ = self
                 .changed

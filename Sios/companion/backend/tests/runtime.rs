@@ -593,6 +593,36 @@ fn read_recovery_never_repeats_timeouts_or_dispatches_after_shutdown() {
     assert_eq!(fake.count("AT^MONSC"), 1);
 }
 #[test]
+fn dial_epoch_reuse_discards_samples_without_polling_during_transition() {
+    let fake = Fake::new();
+    fake.rows.lock().unwrap()[0]["sampleEpoch"] = json!("first");
+    let panel = Sampler::new(fake.clone());
+    panel.tick().unwrap();
+    wait(|| panel.status(None).unwrap()["radio"]["pending"] == false);
+    assert!(!panel.status(None).unwrap()["radio"]["serving"].as_array().unwrap().is_empty());
+    let calls = fake.calls.lock().unwrap().len();
+
+    // Same instance, model and port. A new connection must invalidate the old measurements.
+    fake.rows.lock().unwrap()[0]["sampleEpoch"] = json!("second");
+    panel.discover().unwrap();
+    let state = panel.status(None).unwrap();
+    assert_eq!(state["radio"]["stale"], true);
+    assert_eq!(state["radio"]["serving"], json!([]));
+    fake.rows.lock().unwrap()[0]["sampleChanging"] = json!(true);
+    panel.tick().unwrap();
+    wait(|| panel.status(None).unwrap()["radio"]["pending"] == false);
+    assert_eq!(panel.status(None).unwrap()["radio"]["errors"][0]["code"], "AT_READ_DEFERRED");
+    assert_eq!(fake.calls.lock().unwrap().len(), calls);
+
+    fake.rows.lock().unwrap()[0]["sampleChanging"] = json!(false);
+    panel.tick().unwrap();
+    wait(|| panel.status(None).unwrap()["radio"]["pending"] == false);
+    assert_eq!(panel.status(None).unwrap()["radio"]["stale"], false);
+    assert!(fake.calls.lock().unwrap().len() > calls);
+    assert!(panel.stop(Duration::from_secs(1)).unwrap());
+}
+
+#[test]
 fn sampling_binds_each_query_to_the_discovered_instance() {
     struct Replaced(AtomicUsize);
     impl Source for Replaced {

@@ -10,7 +10,8 @@ Use Linux, current stable Rust with edition 2024 (1.88 or newer for the companio
 
 ```sh
 # Debian / Ubuntu host with rustup installed
-sudo apt-get install build-essential libcrypt-dev python3 python3-venv
+sudo apt-get install build-essential libcrypt-dev python3 python3-venv jq
+[ ! -f "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
 rustup target add aarch64-unknown-linux-musl
 cargo build --locked
 cargo test --locked

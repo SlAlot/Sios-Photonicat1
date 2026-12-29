@@ -1,0 +1,1 @@
+{"swrt":true,"split_engine":true,"arch":"aarch64","board":"ariaboard,photonicat","layout":"rockchip-armv8","repository":"SlAlot/Sios-Photonicat1","version":"1.1.6","qmodem":true,"clients":true,"multiwan":true,"scheduling":"observe","external_usb":true}

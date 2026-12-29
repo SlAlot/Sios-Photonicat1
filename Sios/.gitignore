@@ -1,0 +1,9 @@
+target/
+out/
+__pycache__/
+*.sec
+*.key
+.env
+
+.venv/
+sms-read.json

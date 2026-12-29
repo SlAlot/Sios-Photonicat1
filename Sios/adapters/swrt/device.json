@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "wireless": true,
+  "wired": true,
+  "modem": true,
+  "battery": "auto",
+  "usb": "uplink"
+}

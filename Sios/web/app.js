@@ -738,7 +738,8 @@ function wirelessNetworkGroups(lan, wifiBands) {
   const rows = Array.isArray(lan?.wireless) ? lan.wireless.filter(row=>row && typeof row === 'object') : [];
   const groups = [];
   const byKey = new Map();
-  const unify = wifiBands?.enabled === true || lan?.controls?.bandUnifyEnabled === true;
+  const unify = wifiBands == null ? lan?.controls?.bandUnifyEnabled === true
+    : wifiBands.supported !== false && wifiBands.known === true && wifiBands.enabled === true;
   const validBand = row => Object.hasOwn(bandLabels,row.band);
   const stateRows = rowsForGroup => {
     const states = new Set(rowsForGroup.map(row=>typeof row.active === 'boolean' ? row.active : null));
@@ -767,10 +768,10 @@ function wirelessNetworkGroups(lan, wifiBands) {
       add('mlo:'+((ssid || row.id || 'network')),row,true);
       continue;
     }
+    // SSID groups are for display only. The radio policy decides the label.
     const sameSsid = ssid && rows.some(other=>other !== row && !wirelessIsMlo(other) && other.ssid === ssid && other.band!==repeatingBand &&
       validBand(other) && validBand(row) && other.band !== row.band);
-    const mergeDualBand = ssid && (sameSsid || unify && ['2g','5g'].includes(row.band));
-    const key = mergeDualBand ? 'shared:'+ssid : 'band:'+(validBand(row) ? row.band : row.id || rows.indexOf(row));
+    const key = sameSsid ? 'shared:'+ssid : 'band:'+(validBand(row) ? row.band : row.id || rows.indexOf(row));
     add(key,row,false);
   }
   if (repeatingBand) add('repeater',{band:repeatingBand,ssid:repeater.ssid});
@@ -788,10 +789,11 @@ function wirelessNetworkGroups(lan, wifiBands) {
     const rowsForGroup = group.rows;
     const names = [...new Set(rowsForGroup.map(row=>row.ssid).filter(name=>typeof name === 'string' && name.length))];
     const bands = [...new Set(rowsForGroup.map(row=>row.band).filter(band=>bandLabels[band]))];
-    const unified = !group.mlo && bands.length > 1;
+    const shared = !group.mlo && bands.length > 1;
+    const paired = unify && bands.length === 2 && bands.includes('2g') && bands.includes('5g');
     const title = names.join('、') || (group.mlo ? 'MLO 网络' : bands.map(band=>bandLabels[band]).join(' + ') || '无线网络');
-    const href = group.mlo ? '#wifi/bands' : unified ? (integratedProfile() ? '#wifi/bands' : '#wifi/shared') : '#wifi/'+(bands[0] || '');
-    const detail = !names.length ? '名称暂不可用 · 查看无线设置' : group.mlo ? 'Wi‑Fi 7 · MLO' : unified ? bands.map(band=>bandLabels[band]).join(' + ')+(bands.length===3?' · 三频同名':' · 双频同名') :
+    const href = group.mlo ? '#wifi/bands' : shared ? (integratedProfile() ? '#wifi/bands' : '#wifi/shared') : '#wifi/'+(bands[0] || '');
+    const detail = !names.length ? '名称暂不可用 · 查看无线设置' : group.mlo ? 'Wi‑Fi 7 · MLO' : shared ? bands.map(band=>bandLabels[band]).join(' + ')+(bands.length===3?' · 三频同名':paired?' · 双频合一':' · 双频同名') :
       (bands[0] ? bandLabels[bands[0]]+' · '+(rowsForGroup.length > 1 ? '选择主网络' : '名称与密码') : '查看无线设置');
     return {title,href,detail,state:stateRows(rowsForGroup),mlo:group.mlo,rows:rowsForGroup};
   });
@@ -1046,8 +1048,8 @@ function internet(data, details, route) {
       settingRow('动态 DNS','#internet/ddns','ddns-sync','','将域名指向上联地址'),
       settingRow('WireGuard','#internet/wireguard','network','','服务端、客户端与对端管理')),
     card('加速与队列',
-      settingRow('硬件加速','#internet/acceleration','hardware-accel','','流量卸载与智能网络中心'),
-      settingRow('队列管理','#internet/sqm','sliders-horizontal','','硬件调度、带宽整形与排队延迟'),
+      settingRow('硬件加速','#internet/acceleration','hardware-accel','',routeVisible('internet/acceleration/qos')?'流量卸载与智能网络中心':'软件与硬件流卸载'),
+      settingRow('队列管理','#internet/sqm','sliders-horizontal','',routeVisible('internet/acceleration/qos')?'智能网络调度、带宽整形与排队延迟':'带宽整形与排队延迟'),
       settingRow('网络诊断','#internet/diagnostics','activity','','默认出口与连通性检测')));
   screen.classList.add('network-index','settings-directory');
   screen.firstElementChild.classList.add('uplink-directory');
@@ -1715,7 +1717,7 @@ function system(data,details,route){
 }
 
 import {headerBattery,powerPath} from './battery.js';
-import {portableView} from './portable.js';
+import {portableView,preparePortable} from './portable.js';
 const views = {overview,internet,wifi,devices,system};
 
 function syncSmsHeading(){
@@ -2050,6 +2052,8 @@ async function render(force = false) {
     const request=setupStartup??=Promise.all([call('capabilities'),call('overview',wifiObserved?{wifi_observed:'1'}:{})]).then(async ([profile,data])=>{
       if(epoch!==sessionEpoch || !hasSession())return;
       setFeatures(profile);
+      await preparePortable();
+      if(epoch!==sessionEpoch || !hasSession())return;
       if(data && data.setup_step===undefined && supports('setup_status')){
         const status=await call('setup_status');
         return {...data,setup_step:status?.step??null};

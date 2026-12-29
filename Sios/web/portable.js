@@ -1,5 +1,14 @@
 import {batteryRow,powerPage,powerPath} from './battery.js';
-import {usbPage} from './photonicat.js';
+let usbPage;
+export async function preparePortable(){
+  if(feature('swrt') && feature('usb') && supports('hardware_status') && !usbPage){
+    try {
+      ({usbPage}=await import('./photonicat.js'));
+    } catch {
+      // Keep other pages usable if the optional host module is missing.
+    }
+  }
+}
 import {card,hint,statusList,settingRow,settingsPage} from './ui.js';
 import {supports,visible,writable,feature} from './features.js';
 import {uptime,managementUrl} from './display.js';
@@ -28,7 +37,7 @@ export function portableView(route,details,snapshot,actions){
   const path=route.base, data=details?.data;
   if(path===powerPath()&&visible(path))return powerPage(details,actions);
 
-  if(feature('swrt')&&path==='system/usb')return usbPage(details,actions);
+  if(feature('swrt')&&path==='system/usb')return usbPage ? usbPage(details,actions) : settingsPage(card('USB 功能',hint('USB 页面组件未加载，请刷新页面。')));
   if(feature('swrt'))return null;
   if(Object.hasOwn(entries,path)){
     const rows=entries[path].filter(([,id])=>!(id.startsWith('usb/')&&visible('system/usb'))&&(id!=='cellular/signaling'||!supports('cellular'))&&visible(path+'/'+id)).map(([name,id,icon])=>settingRow(name,'#'+path+'/'+id,icon));

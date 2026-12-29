@@ -53,7 +53,7 @@ rm550_card() {
 }
 
 # 0 healthy, 1 definite outage, 2 unavailable, unknown or administratively down.
-# Only the modem's IPv4 path is relevant for dual stack MWAN3. Do not require
+# Only the modem's IPv4 path is relevant for dual stack. Do not require
 # a v6 lease from a v4-only network or judge health via the wired default route.
 rm550_link() {
     local key="$interface_name" family=ipv4 status result
@@ -68,11 +68,8 @@ rm550_link() {
              .address!="0.0.0.0" and .address!="::" and (.address|startswith("fe80:")|not)) then "up"
         else "lost" end' 2>/dev/null) || return 2
     case "$result" in lost) return 1;; up) ;; *) return 2;; esac
-    [ "$family" = ipv4 ] || return 0
-    status=$(ubus -t 4 call mwan3 status '{"section":"interfaces"}' 2>/dev/null) || return 2
-    result=$(printf '%s' "$status" | jq -er --arg k "$key" '
-        .interfaces[$k] | select(.running==true and .enabled==true and .up==true) | .status' 2>/dev/null) || return 2
-    case "$result" in online) return 0;; offline) return 1;; *) return 2;; esac
+    # Policy probe loss alone must never interrupt an established modem session.
+    return 0
 }
 
 rm550_clear_cache() {

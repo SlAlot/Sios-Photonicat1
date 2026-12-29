@@ -50,3 +50,20 @@ for name in ddns sqm miniupnpd; do
   stop=$(sed -n 's/^STOP=//p' "$prefix/etc/init.d/$name")
   if [ -n "$stop" ];then ln -sfn "../init.d/$name" "$prefix/etc/rc.d/K$stop$name";fi
 done
+
+# Marked, device-bound health probes. BusyBox ping cannot set SO_MARK.
+(
+cd iputils-20250605
+cat >config.h <<'CONFIG'
+#define HAVE_GETRANDOM 1
+#define HAVE_NANOSLEEP 1
+#define HAVE___FPENDING 1
+#define PACKAGE_NAME "iputils"
+#define TIME_WITH_SYS_TIME 1
+#define VCS_TAG 20250605
+#define PACKAGE_VERSION "20250605"
+#define IPUTILS_VERSION(_prog) "%s from %s %s\n", _prog, PACKAGE_NAME, PACKAGE_VERSION
+CONFIG
+"$CC" $CFLAGS -I. -include config.h -o "$prefix/usr/bin/ping" iputils_common.c md5.c ping/{ping,ping_common,ping6_common,node_info}.c -lm
+"$STRIP" "$prefix/usr/bin/ping"
+)

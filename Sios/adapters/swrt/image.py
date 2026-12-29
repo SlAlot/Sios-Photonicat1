@@ -21,6 +21,7 @@ def patch(root,out,engine):
     for hook in ('usb/20-modem-usb','net/20-modem-net'):
         change('etc/hotplug.d/'+hook,qmodem.skip_external_events)
         run('sh','-n',out/'etc/hotplug.d'/hook)
+    run('python3',Path(__file__).resolve().parents[2]/'tools/check-swrt-fetch.py',root)
     change('usr/libexec/swrt-upgrade',upgrade.adapt)
     change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version='1.1.6',base_commit=json.loads(s)['commit']))+'\n')
     change('www/luci-static/resources/view/system/swrt-upgrade.js',lambda s:s.replace('SlAlot/ImmortalWrt_Photonicat1','SlAlot/Sios-Photonicat1').replace('SWRT','Sios'))
@@ -36,6 +37,9 @@ def patch(root,out,engine):
         entries['rm550v-gl']=ref.copy()
     save(f,json.dumps(models,ensure_ascii=False,indent=4)+'\n')
     change('usr/share/qmodem/modem_dial.sh',qmodem.dial)
+    run('sh','-n',out/'usr/share/qmodem/modem_dial.sh')
+    (out/'etc/sios').mkdir(parents=True,exist_ok=True)
+    (out/'etc/sios/qmodem-sample-v1').write_text('1\n')
     change('etc/init.d/qmodem_network',qmodem.network)
     change('www/luci-static/resources/view/wlmb-server/index-v1_1_6_release.js',qmodem.panel_js)
     from radios import wireless,remove_section
@@ -60,9 +64,14 @@ let board = json(''').replace("set ${si}.disabled='0'","set ${si}.disabled='1'")
         s=remove_section(remove_section(s,'member','wwan_m2'),'interface','wwan')
         return s.replace("\tlist use_member 'wwan_m2'\n","")
     change('etc/config/mwan3',mwan)
-    change('etc/hotplug.d/iface/95-swrt-qmodem-mwan',lambda s:s.replace('mwan3.failover','mwan3.swrt_failover'))
-    change('etc/config/network',lambda s:remove_section(s,'interface','wwan'))
-    change('etc/config/firewall',lambda s:s.replace("\tlist network 'wwan'\n","")+"""
+    change('etc/hotplug.d/iface/95-swrt-qmodem-mwan',lambda s:s.replace('mwan3.failover','mwan3.swrt_failover').replace('/etc/init.d/mwan3 reload','').replace('/etc/init.d/mwan3','/etc/init.d/sios-multiwan'))
+    def network(s):
+        s=remove_section(s,'interface','wwan')
+        if not re.search(r'^config\s+globals\b',s,re.M):
+            s+="\nconfig globals 'globals'\n\toption packet_steering '1'\n"
+        return s
+    change('etc/config/network',network)
+    change('etc/config/firewall',lambda s:qmodem.once(s,"option flow_offloading_hw '1'","option flow_offloading_hw '0'").replace("\tlist network 'wwan'\n","")+"""
 config rule
     option name 'Block management from WAN'
     option src 'wan'
@@ -92,7 +101,7 @@ config uhttpd sios
     option max_requests '8'
 """
     change('etc/config/uhttpd',listeners)
-    for src,dst in [('95-sios-client-platform','dhcp/95-sios-client-platform'),('sios-usb-net.hotplug','net/10-sios-usb')]:
+    for src,dst in [('sios-usb-net.hotplug','net/10-sios-usb')]:
         path=out/'etc/hotplug.d'/dst
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text((engine/'router'/src).read_text().replace('/usr/libexec/rpcd/sios','/usr/libexec/sios-engine'))
@@ -135,10 +144,12 @@ def kernel_partition(image,tmp,platform,offset):
         f.write(boot.read_bytes())
     print('Verified boot script and FIT',sha(platform/'kernel.img'))
 def assemble(args,tmp):
+    from swrt_inputs import BASES
     base_hash=sha(args.base)
-    squash=base_hash=='203e22032d3963c267514d5110bf55fb8d21703bce1db36f0d93fde8a2d4096b'
-    assert squash or base_hash=='16f87617a07c70eade7164503bf036748227e97c05650ada6897ab795a513417'
-    fs='squashfs' if squash else 'ext4'
+    fs=next((name for name,value in BASES.items() if value==base_hash),None)
+    if not fs:
+        raise ValueError('Unrecognized SWRT 2.3 base image')
+    squash=fs=='squashfs'
     if any(k in args.output.name and k!=fs for k in ('ext4','squashfs')):
         raise ValueError('Wrong image type in output name')
     image=tmp/'raw'
@@ -174,6 +185,10 @@ def assemble(args,tmp):
     required={p.name for p in (root/mods).glob('*.ko')}|{'wireguard.ko','ifb.ko','sch_cake.ko','ax88796b.ko','r8152.ko','asix.ko','ax88179_178a.ko'}
     assert required<={p.name for p in (services/mods).glob('*.ko')}
     shutil.copytree(services,out,dirs_exist_ok=True,symlinks=True)
+    import runpy
+    runpy.run_path(str(Path(__file__).resolve().parents[1]/"native-clients/install.py"))["stage"](out)
+    runpy.run_path(str(Path(__file__).resolve().parents[1]/"native-platform/stage.py"))["stage"](root,out)
+    runpy.run_path(str(Path(__file__).resolve().parents[1]/"native-clients/services.py"))["stage"](root,out,os.environ.get("SIOS_CLIENT_ROOT"))
     # Also repair platforms cached before STOP links were packaged.
     for service in ('miniupnpd','ddns','sqm'):
         script=(out/'etc/init.d'/service).read_text()
@@ -195,7 +210,9 @@ def assemble(args,tmp):
     (out/'www-sios/luci-static').symlink_to('../www/luci-static')
     shutil.copy2(args.engine_bin,out/'usr/libexec/sios-engine')
     shutil.copy2(args.panel,out/'usr/sbin/wlmb-server')
-    for exe in ['usr/libexec/sios-engine','usr/libexec/rpcd/sios','usr/sbin/wlmb-server']:
+    run(os.environ['CC_aarch64_unknown_linux_musl'],'-Os','-Wall','-Werror','-static','-s',
+        Path(__file__).with_name('gmac.c'),'-o',out/'usr/libexec/sios-gmac')
+    for exe in ['usr/libexec/sios-gmac','usr/libexec/sios-engine','usr/libexec/rpcd/sios','usr/sbin/wlmb-server']:
         p=out/exe
         assert 'AArch64' in subprocess.check_output(['readelf','-h',p],text=True)
         assert 'INTERP' not in subprocess.check_output(['readelf','-l',p],text=True)
@@ -206,8 +223,24 @@ def assemble(args,tmp):
     assert 'AArch64' in subprocess.check_output(['readelf','-h',cm],text=True)
     assert b'QMODEM_RM550_SESSION_APN' in cm.read_bytes()
     patch(root,out,args.engine)
+    if os.environ.get("SIOS_CLIENT_ROOT"):
+        # Only the seed LAN bridge, never the internal modem or raw WAN.
+        net=(out/'etc/config/network').read_text()
+        lan=net.split("config interface 'lan'",1)[1].split("config ",1)[0]
+        bridge=re.findall(r"(?m)^\s*option device '([a-zA-Z0-9_-]{1,15})'\s*$",lan)
+        if len(bridge)!=1 or not any("option name '"+bridge[0]+"'" in block and
+                "option type 'bridge'" in block for block in net.split('config ')):
+            raise ValueError('Missing unique LAN bridge')
+        snoop=out/'etc/config/dhcpsnoop'
+        if snoop.is_file() and snoop.read_text()=='# Managed interfaces only\n':
+            snoop.write_text("config device\n\toption name '"+bridge[0]+"'\n\toption ingress '1'\n\toption egress '0'\n")
+        assert all((services/mods/m).is_file() for m in ['sch_ingress.ko','cls_u32.ko','act_mirred.ko','ifb.ko'])
+        assert (services/'sbin/tc').is_file()
     assert (out/'www-sios/topology.js').is_file()
-    cmds=[]
+    from native_routes import migrate
+    cmds=migrate(root,out,squash)
+    if not (out/'usr/bin/ping').is_file():
+        raise ValueError('Rebuild SWRT_PLATFORM with iputils-ping')
     files={}
     links={}
     modes={}
@@ -217,7 +250,7 @@ def assemble(args,tmp):
         target='/'+name
         old=root/name
         if p.is_symlink():
-            assert not old.is_symlink() and not old.exists() and (os.readlink(p).startswith('../init.d/sios-') or os.readlink(p) in {'../init.d/miniupnpd','../init.d/ddns','../init.d/sqm','../www/luci-static'})
+            assert not old.is_symlink() and not old.exists() and (os.readlink(p).startswith('../init.d/sios-') or os.readlink(p) in {'../init.d/ufp','../init.d/umdns','../init.d/dhcpsnoop','../init.d/unetmsg','../init.d/miniupnpd','../init.d/ddns','../init.d/sqm','../www/luci-static'})
             links[name]=os.readlink(p)
             cmds.append(f'symlink {target} {os.readlink(p)}')
         elif p.is_dir():
@@ -263,6 +296,12 @@ def assemble(args,tmp):
         assert os.readlink(verify/name)==dest and (verify/name).resolve().exists(),name
     for name in ['S98sios-ports','S99sios-agent']:
         assert (verify/'etc/rc.d'/name).resolve().is_file()
+    run('python3',Path(__file__).resolve().parents[2]/'tools/check-native-multiwan.py',verify)
+    run("python3",Path(__file__).resolve().parents[2]/"tools/check-native-platform.py",verify)
+    tools=Path(__file__).resolve().parents[2]/"tools/portctl"
+    run("cargo","run","--locked","--offline","--manifest-path",tools/"Cargo.toml","--","match-stage",args.stage,verify)
+    if os.environ.get("SIOS_CLIENT_ROOT"):
+        run("cargo","run","--locked","--offline","--manifest-path",tools/"Cargo.toml","--","audit-port",tools/"profiles/photonicat.json",verify)
     print('Verified',len(files),'files from',fs,'including web assets and target binaries')
     with image.open('r+b') as f,ext.open('rb') as src:
         f.seek(offset);shutil.copyfileobj(src,f)

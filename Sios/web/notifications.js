@@ -1,3 +1,4 @@
+import {feature,supports} from './features.js';
 import {mountFeedbackLayer,operationNotice} from './operation-notice.js';
 import {el, icon, button, card, hint, select, settingsPage} from './ui.js';
 import {enhanceControls} from './controls.js';
@@ -892,7 +893,17 @@ export function createNotificationSystem({call, hasSession, navigate, notify, co
       ['update', '系统更新提醒', '每天设备本地时间 19:00 检查适用的新版本']
     ];
 
-    const categoryRows = categoryDefs.map(([key, title, desc]) => {
+    const available=categoryDefs.filter(([key])=>!feature('swrt') || ({
+      call:false,usb:feature('usb'),button:feature('buttons'),sms:supports('sms_list'),
+      update:supports('ota_status'),quota:supports('cellular_quota_save')
+    }[key]??true));
+    const categoryRows = available.map(([key,title,desc])=>{
+      if(feature('swrt')){
+        if(key==='network')title='网络状态提醒';
+        desc=({wired:'网线接入与拔出',sms:'收到模组的新短信通知时提醒',network:'蜂窝连接和主上联切换',
+          system:'存储不足、持续高温和异常重启',button:'WPS 配对开始与结束',update:'检查更新后发现新版本时提醒',
+          usb:'外接存储状态变化'})[key]||desc;
+      }
       const sw = toggleSwitch(title);
       sw.addEventListener('click', () => {
         draft.categories[key] = !draft.categories[key];

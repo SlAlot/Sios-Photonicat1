@@ -10,6 +10,27 @@ let session = sessionStorage.getItem('sios-rpc-session') || '';
 let requestId = 0;
 let sessionExpired;
 let accessCheck;
+// Share only outstanding, identical dashboard requests within one session.
+// Never reuse completed data or share cancellation across navigation scopes.
+const pendingReads=new Map();
+const sharedMethods=new Set(['overview','hnat_qos','flow_acceleration','hardware_status','multiwan','aggregation']);
+function request(method,args,owner,signal){
+  if(!sharedMethods.has(method)){
+    pendingReads.clear();
+    return rpc('sios',method,args,owner,signal).finally(()=>pendingReads.clear());
+  }
+  if(!args || Object.keys(args).length || signal?.aborted || typeof structuredClone!=='function')
+    return rpc('sios',method,args,owner,signal);
+  const previous=pendingReads.get(method);
+  if(previous && previous.owner===owner && previous.signal===signal)
+    return previous.result.then(value=>structuredClone(value));
+  const entry={owner,signal};
+  entry.result=rpc('sios',method,args,owner,signal).finally(()=>{
+    if(pendingReads.get(method)===entry)pendingReads.delete(method);
+  });
+  pendingReads.set(method,entry);
+  return entry.result;
+}
 const conflictMessage = '局域网内有设备使用相同的网关地址。请先断开两台路由器之间的网线，单独修改其中一台的 LAN 地址。';
 let conflict = false;
 function setConflict(value) {
@@ -80,6 +101,7 @@ export function hasSession() { return Boolean(session); }
 export function onSessionExpired(handler) { sessionExpired = handler; }
 
 export function clearSession() {
+  pendingReads.clear();
   resetFeatures();
   session = '';
   accessCheck = null;
@@ -90,6 +112,7 @@ export async function login(username, password) {
   const reply = await rpc('session', 'login', { username, password, timeout: 900 }, guest);
   if (!/^[a-f0-9]{32}$/.test(reply?.ubus_rpc_session || ''))
     throw new RpcError('login', '设备未建立管理会话。');
+  pendingReads.clear();
   session = reply.ubus_rpc_session;
   sessionStorage.setItem('sios-rpc-session', session);
 }
@@ -152,7 +175,7 @@ export async function call(method, args = {}, signal) {
   try {
     if(method==='config_submit'&&!writable(args.kind))throw new RpcError('unsupported','未启用这项配置。');
     if(method==='hardware_save')args={section:args.section,payload:JSON.stringify(args)};
-    response=await rpc('sios',method,args,owner,signal);
+    response=await request(method,args,owner,signal);
   } catch (error) {
     if (signal?.aborted) throw error;
     if (owner !== session) throw new DOMException('Session changed','AbortError');

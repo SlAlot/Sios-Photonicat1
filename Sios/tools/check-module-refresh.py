@@ -15,6 +15,10 @@ class Upgrade(demo.Handler):
     def do_GET(self):
         if self.path == '/index.html' and self.server.legacy:
             return self.reply(200, html.replace(folder+'/', '').encode(), 'text/html; charset=utf-8')
+        if self.path == '/portable.js' and self.server.legacy:
+            # The old release imported the board module before authentication.
+            body = b"import './photonicat.js';\n" + (demo.WEB/'portable.js').read_bytes()
+            return self.reply(200, body, 'text/javascript')
         if self.path == '/hardware.js':
             self.server.legacy_hits += 1
             body = (old if self.server.legacy else hardware).encode()
@@ -28,6 +32,7 @@ class Upgrade(demo.Handler):
         super().do_GET()
 
 with demo.server() as srv, sync_playwright() as p:
+    srv.device.data['capabilities']['features'].append('swrt')
     srv.RequestHandlerClass = Upgrade
     srv.legacy = True
     srv.legacy_hits = 0

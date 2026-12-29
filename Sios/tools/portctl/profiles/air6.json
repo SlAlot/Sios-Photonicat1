@@ -1,0 +1,1 @@
+{"arch":"aarch64","board":"softbank,air6","layout":"ab","repository":"SlAlot/Sios-SoftBank-Air-6","version":"1.1.5","qmodem":false,"clients":true,"multiwan":true,"native_air6_service":true,"scheduling":"hardware","external_usb":true}

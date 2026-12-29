@@ -1,6 +1,71 @@
 # Sios 1.1.6 · 光影猫一代
 
-适用于 Photonicat 1（ariaboard,photonicat，RK3568）与 SWRT 2.3。设备接入、前端和电池 API 见 [通用指南](DEVICE-PORT.md)。
+没有现成机型实现时先走 [从原厂源码接入](FIRST-PORT.md)。隔离已有机型代码，单独记录已接通的链路和未验证项。
+
+适用于 Photonicat 1（ariaboard,photonicat，RK3568）与 SWRT 2.3。设备接入、前端和电池 API 见 [通用指南](DEVICE-PORT.md)。本仓库提供适配代码与测试，不包含 SWRT 底包、完整事务引擎、QModem 外部源码及工具链。整机镜像保留底包机型元数据，属于本地测试构建，未经上游签名。
+
+<a id="first-run"></a>
+## 从干净仓库做一次离线接入
+
+目标是复现光影猫一代现有实现。只需要 Sios 私有仓库和开发环境。以下步骤不读在线设备、不写无线配置、不编译整机。不要从其他设备复制网页或借用未记录的本地构建目录。
+
+### 1. 确认起点
+
+在 Linux 或 WSL 的 Linux 文件系统中使用全新 main，保留已有工作区。按 [主机环境](PORTING.md) 安装依赖，包括 jq、Rust 和目标标准库。首次需要下载 Cargo 依赖。以下命令在仓库根目录、同一个 Bash 终端执行。
+
+```bash
+set -e
+git status -sb
+git rev-parse HEAD
+git ls-remote origin refs/heads/main
+[ ! -f "$HOME/.cargo/env" ] || . "$HOME/.cargo/env"
+target=aarch64-unknown-linux-musl
+rustup target add "$target"
+mkdir -p out
+work=$(mktemp -d "$PWD/out/pcat.XXXXXXXX")
+echo "$work"
+python3 tools/verify-port.py "$target" "$work/image" --swrt --preflight
+```
+
+确认本地与远端哈希一致。预检会检查本机依赖，不会写入暂存目录。若全程在 Linux 验收浏览器，先安装 Python Playwright 和 Chromium，在预检和正式验证两处都加 `--ui`。浏览器在 Windows 时按第 3 步分开验收。暂存默认使用 rust-lld，保留显式提供的目标链接器。
+
+### 2. 先确认差异再验证
+
+逐项查接口。以下以 USB 上联为例。首次接触项目时可先做一次 `python3 tools/try-port.py wireless`，它只在临时目录演示单频适配。
+
+```bash
+python3 tools/catalog.py --exact usb_tether
+python3 tools/catalog.py --exact config_submit/usb_tether
+python3 tools/catalog.py --exact config_status
+python3 tools/port-plan.py --swrt hardware_status hardware_save usb_tether --output "$work/usb.md"
+python3 tools/verify-port.py "$target" "$work/image" --swrt
+python3 tools/port-plan.py --swrt --from-stage "$work/image" --output "$work/review.md"
+```
+
+检查 [设备声明](../adapters/swrt/device.json)。程序从 SWRT 原生实现注册接口。清单展示暂存角色和编译时允许的配置事务，仍需按具体账号和硬件核对会话。若只检查部分功能，在 `--from-stage` 后指定目录及方法名。不要把示例值当成设备读数。复验时换一个全新 work，失败的输出留作诊断。
+
+| 复核对象 | 至少检查的一条反例 | 独立回读 |
+| --- | --- | --- |
+| LAN 管理和网口 | WAN 无网线时保持固定 LAN 可管理，禁用自动改 LAN 地址 | Sios 主地址、LuCI 8080、wired 和实际路由 |
+| 频段 | 关闭再开启、没有外置卡、驱动不支持目标频宽 | wireless 与 wifi_radios，核对另一频段未变 |
+| 电池 | 缺失、只读、旧修订和失效校准 | hardware_status.power 与顶部图标 |
+| 内置模组 | 禁止 USB 外设逻辑选择拨号实例，区分 CQI 和真实 QoS | cellular、实例绑定、拨号进程和连接时长 |
+| USB 和多线 | 外设拔除、优先级保存、链路失效与恢复 | usb_tether、multiwan、aggregation、路由及新连接分布 |
+| 短信与转发 | 换卡与重启、读取和发送权限分别核对 | 按小程序文档验证邮箱身份、落盘及转发结果，未授权不发短信 |
+
+### 3. 验收暂存页面
+
+同机安装可用 `python3 -m venv .venv`，激活后运行 `python3 -m pip install playwright` 和 `python3 -m playwright install chromium`。补齐浏览器系统依赖和中文字体后再加 `--ui`。如已通过不带 UI 的验证，直接运行 `python3 tools/check-port-ui.py "$work/image"`。
+
+WSL 中无浏览器时，用 `wslpath -w "$work/image/www-sios"` 得到 Windows 路径。在同一版本源码的 Windows 根目录运行以下 PowerShell 命令。将路径替换为上一步输出，也可复制整个 www-sios 到新目录。不要只复制 JS 或把开发服务器当作暂存包。
+
+```powershell
+$env:PYTHONUTF8 = '1'
+$env:SIOS_BROWSER = 'msedge'
+python tools/check-port-ui.py '完整的 www-sios 路径'
+```
+
+Windows 的 Python 同样需要 Playwright。最终应分别看到 `Verified offline staging only` 和 `PASS staged interface, simulated data only`。只看到前者就把浏览器验收标为未验证。页面用模拟设备，不能证明真实驱动、射频、短信、双线或升级可用。按 [AI 验收边界](AI-PORT.md) 填写记录。到此即可结束离线任务。
 
 ## 安装与回退
 
@@ -46,7 +111,7 @@ USB 上联使用 web/hardware.js 的工作模式、线路策略和上联协议�
 | USB 3.0 主机、共享上网 | hardware_status、usb_tether | usb_tether | 读取 sysfs 协商速度，依赖热插拔及对应网卡驱动 | 模拟页面。未测实物速率和热插拔，可关闭共享 |
 | 蜂窝拨号、载波、驻网与锁定 | modems、cellular、panel_read | modem_action、modem_profile 任务、panel_control | 拨号需 modem_profile 授权。检查配置与拨号代次、接口地址。驻网先准备、确认、执行一次和回读。自定义 AT 写默认关 | 模拟首次设置、用户关闭、异型号隔离、raw-IP、双 n78 载波。待测入网、重启和实际双载波，恢复原 APN 和驻网策略 |
 | 流量与日月限额 | cellular.quota | cellular_quota_save | 仅单个归属明确的 QModem 数据接口，核对限额配置和流量采样，换卡继续累计 | 测试 IPv4 与 IPv6 同一网卡、归属冲突、计量与月结。待测 netifd 暂停和恢复。设为 0 解除 |
-| 网络备份与聚合 | multiwan、aggregation | 同名 kind | MWAN3 的 IPv4 策略依赖有线、QModem 成员和健康状态 | 检查了策略、热插拔和程序注册。待测双线上网、切换和流量分配。可恢复优先级策略 |
+| 网络备份与聚合 | multiwan、aggregation | 同名 kind | [原生 IPv4 策略](NATIVE-MULTIWAN.md)依赖有线、QModem 成员和健康状态 | 新平台需按 SHA256SUMS 补充 iputils-20250605.tar.gz 并重建。待测双线上网、切换和流量分配。可恢复优先级策略 |
 | Wi-Fi、访客、中继、LAN、IPv6、DNS、防火墙、终端、组播、加速 | wireless、guest、repeater、lan、ipv6、dns、firewall、client_access、multicast、flow_acceleration 等 | 可用 kind 和终端操作 | 事务程序检查 UCI 和运行态，依赖板载无线与相关服务 | 检查注册及 ACL，未完成各服务端到端写入。逐项撤销或恢复备份 |
 | 短信 | sms_list、sms_forward_settings | sms_send、sms_delete、sms_forward_configure | 双层面板权限，发送和删除绑定本次确认。转发依赖服务、凭据与网络 | 模拟收取、删除、发送、转发和失败路径。无真短信。已发送、已删除无法撤销。关闭转发可停止后续尝试 |
 | 账号、诊断、时间、日志、重启、通知、助手、软件和插件、备份、更新 | 各状态方法 | 各操作方法或配置任务 | 会话权限、依赖和各方法的确认检查 | 检查注册与打包，未实测应用安装、恢复、云服务或升级。回退前先保留原版备份 |
@@ -60,6 +125,10 @@ USB 上联使用 web/hardware.js 的工作模式、线路策略和上联协议�
 
 ## 构建与验证
 
+光影猫的 [设备声明](../adapters/swrt/device.json) 将 USB 限制在 `uplink`。使用 `python3 tools/verify-port.py aarch64-unknown-linux-musl 新目录 --swrt --ui` 验证暂存包和模拟页面。此步骤不生成 OTA。
+
+对生成的 QModem 源码执行 `bash tools/check-swrt-qos.sh "$WORK/cm-src"`，其中 WORK 为构建目录。脚本使用宿主机 GCC 和内存文件，验证延迟、错误服务、失效缓存及等待中的 WDS 请求。另用 `qemu-aarch64-static "$WORK/cm-src/test-session"` 验证 ARM64 会话测试。模拟数据不能证明运营商实际下发了 QCI 或 5QI。
+
 先按 [通用步骤](DEVICE-PORT.md) 做离线验证。以下命令在 Linux 或 WSL 运行，环境变量须指向有权使用的本地源码和构建输入。使用 rustup 的 aarch64-unknown-linux-musl 目标、OpenWrt AArch64 工具链、fwtool、json-c 开发文件、离线 Rust 缓存、rsync、jq、debugfs、e2fsck、gzip、squashfs-tools 和 Python 3.11 以上。
 
 | 环境变量 | 输入 |
@@ -70,25 +139,51 @@ USB 上联使用 web/hardware.js 的工作模式、线路策略和上联协议�
 | SWRT_PLATFORM | 匹配的内核、设备树、模块和附加服务输出目录 |
 | SWRT_FS | squashfs 或 ext4，必须匹配目标 |
 
-底包放在 out/swrt-base/immortalwrt-photonicat-1-$SWRT_FS-sysupgrade-2.3.img.gz。适配器校验原始底包哈希。已有平台目录可以复用，首次构建应准备 SWRT 源码中的 firmware 目录和 [清单](../tools/swrt-platform/SHA256SUMS) 所列归档。平台输出目录必须新建在 Linux 文件系统上。
+### 设备识别、采样和升级检查
 
-```sh
+- 默认保留 DHCP、ARP 和无线关联识别。底包缺少 UFP 或 mDNS 时跳过对应辅助查询，设备名称和类别可能不完整。要启用完整识别，按 `adapters/native-clients/openwrt.config` 在同一源码版本构建依赖，将 `SIOS_CLIENT_ROOT` 指向可信的目标根目录绝对路径。需要原始 etc/openwrt_release，发行版、版本、修订、平台与架构均要匹配。构建仅从白名单导入依赖，核对 ELF 与动态库，不导入用户配置。组装后按 photonicat.json 审计，真机还要检查服务、LAN 范围和指纹回读。基础模式不得宣称完整通过该 profile。
+- 组装脚本为匹配的拨号脚本安装 `/etc/sios/qmodem-sample-v1`。小程序采集器复用 QModem 的 generation 和 backend.json，提供 data_device 时一并校验 ifindex。代次不一致、已声明的接口消失或飞行模式恢复中推迟采集。没有协议标记时，普通 USB 串口可用系统设备路径、枚举号与同一 USB 设备下的网卡索引集合判断变更。缺少枚举信息时沿用原路径。该判断不能确定板内以太网归属，也不保证覆盖 MHI。无需额外 AT 查询，不接管拨号。回归同一串口重新枚举、代次变更、暂停与恢复，并单独核对短信通道。
+- 用 `python3 tools/check-swrt-fetch.py "$ORIGINAL_ROOTFS"` 离线验证 SWRT 原脚本转换和模拟断网。加速模式的信任条件见 [AI 验收](AI-ACCEPTANCE.md)。本地上传另跑 check-swrt-upload.py，线上下载与真机安装需分别验证。
+- 回退时成套恢复旧版采集程序、标记、拨号脚本、辅助服务、升级程序及前端。确认用户配置、蜂窝会话与管理入口，禁止单独替换运行中的拨号进程。
+
+### 整机输入与来源
+
+只有需要整机镜像时才做以下步骤。使用 [光影猫公开仓库的固定提交](https://github.com/SlAlot/Sios-Photonicat1/tree/405e1c6c00e8c13166865c9ae30bc75243f5b0b2) 提供事务引擎、QModem 源和板级脚本。保留当前私有仓库中的核心、页面和适配器。用全新目录检出依赖，在 Sios 私有仓库根目录执行。
+
+```bash
+deps=$(mktemp -d "$HOME/sios-deps.XXXXXXXX")
+git clone --no-checkout https://github.com/SlAlot/Sios-Photonicat1.git "$deps/board"
+git -C "$deps/board" checkout --detach 405e1c6c00e8c13166865c9ae30bc75243f5b0b2
+export SWRT_FIRMWARE="$deps/board"
+export SIOS_ENGINE="$SWRT_FIRMWARE/Sios/engine"
+export QMODEM_CM_SRC="$SWRT_FIRMWARE/Sios/qmodem/quectel_CM_5G_M/src"
+```
+
+另行提供 OpenWrt 的 STAGING_DIR 和匹配的平台目录 SWRT_PLATFORM，均用绝对路径并 export。首次准备平台时，ARCHIVES 指向含 [全部固定归档](../tools/swrt-platform/SHA256SUMS) 的目录，SWRT_PLATFORM 指向 Linux 文件系统上的新目录。已有匹配平台时跳过平台构建。整机脚本使用离线 Cargo 缓存，需提前准备主仓库、事务引擎和 companion/backend 的锁定依赖。
+
+先核实目标文件系统并显式 export SWRT_FS。下载 [SWRT 2.3 原始底包](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v2.3) 中与其匹配的压缩文件，存入 `out/swrt-base/immortalwrt-photonicat-1-$SWRT_FS-sysupgrade-2.3.img.gz`。不得改名混用两种文件系统。原始底包和 QMIThread.c 使用 [固定摘要](../adapters/swrt/swrt_inputs.py) 校验。
+
+```bash
 # 仅首次构建或平台源发生变化时执行
 bash tools/swrt-platform/build.sh "$SWRT_FIRMWARE" "$ARCHIVES" "$SWRT_PLATFORM"
-# 分别指定上表输入后执行。脚本不会覆盖旧输出
-export SWRT_FS=squashfs
+# 已有平台从这里开始。一次列出缺失项，不生成镜像
+python3 tools/check-swrt-inputs.py
+# 仅在任务包含整机打包时执行
 bash tools/build-swrt.sh
 (cd out && sha256sum -c "Sios-1.1.6-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
 ```
 
-用新镜像解出的根目录作为 ROOTFS，使用 qemu-aarch64-static、Node.js 和隔离网络命名空间检查驱动和脚本。聚合测试要求宿主机支持 iptables-nft。硬件验收须另外验证 USB 供电、重启、真实换卡、真实双线流量、Wi-Fi 与恢复入口。
+记录脚本输出的 Build directory 为 WORK，供上面的 CM 测试使用。输入检查不能证明离线缓存完整或平台兼容。缺少外部材料时交付已完成的离线结果，列出未验证的整机步骤，不复用个人目录中的旧产物。
+
+用新镜像解出的根目录作为 ROOTFS，使用 qemu-aarch64-static、Node.js 和隔离网络命名空间检查驱动和脚本。聚合测试要求宿主机支持 nft、ip-full 和 dummy 网络设备。ENGINE_WORK 为生成的事务引擎目录，使用构建时相同的 SIOS_USB_HOST_BOARD 环境变量。硬件验收须另外验证 USB 供电、重启、真实换卡、真实双线流量、Wi-Fi 与恢复入口。
 
 ```sh
 python3 tools/check-swrt-usb.py "$ROOTFS" "$(command -v qemu-aarch64-static)"
 python3 tools/check-swrt-dial.py "$ROOTFS" "$(command -v qemu-aarch64-static)" --final
 python3 tools/check-swrt-recovery.py "$ROOTFS" "$(command -v qemu-aarch64-static)"
 node tools/check-swrt-carriers.cjs "$ROOTFS"
-bash tools/check-swrt-mwan.sh "$ROOTFS"
+python3 tools/check-native-multiwan.py "$ROOTFS"
+bash tools/check-swrt-mwan.sh "$ENGINE_WORK"
 ```
 
 ### 光影猫无线首启与换卡
@@ -96,3 +191,37 @@ bash tools/check-swrt-mwan.sh "$ROOTFS"
 首次刷入或恢复出厂后，等板载 SDIO 驱动加载完成，sios-wifi-factory 仅对和出厂模板逐字节相同、没有待提交修改的无线配置执行分配。按设备路径和实际 AP 信道选择，不根据 phy 编号或网卡型号猜测。板载优先 2.4 GHz，外置优先 5 GHz，默认采用可用的 80 MHz 或 20 MHz。仅外置 2.4 GHz 可用时，若板载允许 5 GHz，可互换职责。仅有板载时保留单个 2.4 GHz 热点。开机后新增的网卡不会自动创建开放热点。更换网卡时先备份配置，已有网络不会被自动迁移。
 
 保留配置升级会保留已有分配。验收时比对 iw dev、iw reg get、iw phy 的 AP 模式和各子信道、Sios wifi_radios 与 logread 中的 sios-wifi。HE160 需驱动支持且连续八个子信道可用，不强开 no IR 或禁用信道。构建平台时核对 wifi/.config 中的区域提示选项和 photonicat-host.sha256 内的 ath11k.ko。使用 tools/check-swrt-network.py 执行离线回归。恢复出厂将清除用户配置，切勿自动执行。
+
+### 准备完整客户端识别组件
+
+使用可信、同版本的 OpenWrt 构建树和未修改的解包根目录。先按 adapters/native-clients/openwrt.config 检查 UFP、udhcpsnoop、umdns、unetmsg、ucode-mod-socket 与 ucode-mod-struct。缺少配方时先在独立构建树准备对应版本 feeds，补齐配置并运行 make defconfig，复核最终选项。离线组装前缓存工具依赖，基础模式同样会校验暂存目录。
+
+```sh
+cargo fetch --locked --manifest-path tools/portctl/Cargo.toml
+python3 tools/prepare-client-services.py "$TREE" "$ORIGINAL_ROOTFS" "$NEW_CLIENT_ROOT"
+export SIOS_CLIENT_ROOT="$(realpath "$NEW_CLIENT_ROOT")"
+```
+
+NEW_CLIENT_ROOT 必须是根目录外的新路径。默认只收集已构建的包，要求唯一匹配的 base-files 和各组件的 ipkg 目录。需要构建时在 Python 命令末尾显式加 --compile，使用 make -j2 构建指定包及其依赖。工具不更新 feeds、不生成整机固件。收集失败必须停止，修复后在新目录重试，禁止混用其他设备二进制文件。基础模式应取消设置 SIOS_CLIENT_ROOT，并明确记录完整识别尚未验收。
+
+## 光影猫一代本地集成测试 · 66a2ecb
+
+基线为 Sios main 66a2ecb 与设备仓库 405e1c6。沿用设备仓库内的 engine 与 qmodem。未更新线上版本或发布源。此目录包含私有主线内容，发布前须复核授权和差异。
+
+- 通过 flow_acceleration 读取流表和 ethernet_offload。后者仅在打开加速页或刷新时调用 sios-gmac，以 ETHTOOL_GFEATURES 的 active 位读取两个 RK3568 GMAC 的收包校验、IPv4/IPv6 发包校验、TSO 和 TSO6。缺项保留未知。无网卡写入、无模组操作、无后台测量。驱动开启不证明某个连接命中。
+- Linux 6.12.112 的 stmmac 不提供 TC_SETUP_FT。当前适配返回 hardware_flow_supported=false。禁止根据 UCI、流表 flags 或网速宣传硬件 NAT。只允许 off 和 software。须同时有读取、config_submit、config_status 和 flow_acceleration kind，携带 expected 与 revision，回读 running_mode。旧配置仅提示，用户提交前不写。SQM 开启时只允许关闭卸载。
+- 新装默认软件流卸载与系统 packet steering。代理 RFS 只接管空表，排除 USB 设备。禁止移植 MTK 队列或写入固定 CPU 掩码。检查终端暂停、代理隧道及标记排除、双线恢复、QModem 会话、日月账本。在线切换前备份 firewall 和 network，保留有线管理。回退选择关闭流卸载，恢复原配置与匹配的引擎、fw4、启动服务或整机备份。
+- 支持完整终端识别的第二种构建路径如下。仅对已核验的原版 SWRT 2.3 解包根目录使用。准备 tools/clients.sha256 中的 source、packages 和六个 OpenWrt 源码归档，文件名与散列须一致。STAGING_DIR 需要目标工具链、json-c 开发包和主机 ucode、uht、fs。只重建链接输入，固件继续使用原有共享库。用户配置不导入。DHCPSnoop 仅绑定底包 LAN 桥入口。检查 br-lan 的 tc 过滤器、SQM 共存和 mDNS 仅限 LAN。
+
+~~~bash
+export SIOS_ENGINE="$PWD/engine" QMODEM_CM_SRC="$PWD/qmodem/quectel_CM_5G_M/src"
+bash tools/build-pcat-clients.sh "$ARCHIVES" "$ORIGINAL_ROOTFS" "$NEW_CLIENT_WORK"
+export SIOS_CLIENT_ROOT="$NEW_CLIENT_WORK/payload"
+SWRT_FS=squashfs bash tools/build-swrt.sh
+# 解包最终镜像后核验
+LC_ALL=C python3 tools/check-pcat-clients.py "$FINAL_ROOTFS"
+python3 tools/check-native-platform.py "$FINAL_ROOTFS"
+python3 tools/check-native-multiwan.py "$FINAL_ROOTFS"
+~~~
+
+离线覆盖 31 个事务类型清单、模拟浏览器、原生平台、最终文件与链接依赖。未验证真机路由、蜂窝连续性、吞吐、识别准确率、升级与回退。无硬件队列、主动驻网或信令解析。须单独验证后才可声明。

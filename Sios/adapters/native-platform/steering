@@ -1,0 +1,48 @@
+#!/bin/sh
+# Only restore unchanged tables on the original netdev.
+umask 077
+state=/var/run/sios-rfs
+global=/proc/sys/net/core/rps_sock_flow_entries
+mkdir -p "$state" || exit 1
+claim(){
+    [ -w "$1" ] && [ "$(cat "$1")" = 0 ] || return 0
+    printf '%s %s %s\n' "$1" "$2" "$4" >"$state/$3" || return 1
+    echo "$2" >"$1" && [ "$(cat "$1")" = "$2" ] || rm -f "$state/$3"
+}
+release(){
+    for f in "$state"/rx-* "$state"/global;do
+        [ -f "$f" ] || continue
+        read -r node val idx <"$f" || continue
+        case "$node" in
+            "$global") [ "$val" = 8192 ] || continue;;
+            /sys/class/net/*/queues/rx-*/rps_flow_cnt)
+                [ "$val" = 512 ] && [ -n "$idx" ] &&
+                [ "$(cat "${node%/queues/*}/ifindex" 2>/dev/null)" = "$idx" ] ||
+                { rm -f "$f"; continue; };;
+            *) continue;;
+        esac
+        if [ -w "$node" ] && [ "$(cat "$node")" = "$val" ];then
+            echo 0 >"$node" && [ "$(cat "$node")" = 0 ] || continue
+        fi
+        rm -f "$f"
+    done
+}
+step(){
+    pidof mihomo clash clash_meta sing-box xray ss-redir hysteria v2ray sslocal >/dev/null || { release; return; }
+    cfg=$(uci -q show 'network.@globals[0]') || { release; return; }
+    case "$cfg" in *".steering_flows="*|*".packet_steering='0'"*) release; return;; esac
+    claim "$global" 8192 global 0
+    [ -r "$global" ] && [ "$(cat "$global")" -gt 0 ] || return
+    for dev in /sys/class/net/eth* /sys/class/net/wan /sys/class/net/lan* /sys/class/net/wwan* /sys/class/net/phy* /sys/class/net/wlan* /sys/class/net/tun* /sys/class/net/utun* /sys/class/net/rmnet*;do
+        [ -r "$dev/ifindex" ] || continue
+        # Never assign queues belonging to a USB modem or a USB uplink.
+        case "$(readlink -f "$dev/device")" in */usb[0-9]*/*) continue;; esac
+        idx=$(cat "$dev/ifindex") || continue
+        case "$idx" in ''|*[!0-9]*|0) continue;; esac
+        for q in "$dev"/queues/rx-*;do
+            claim "$q/rps_flow_cnt" 512 "rx-${dev##*/}-${q##*/}" "$idx"
+        done
+    done
+}
+trap 'release; exit 0' TERM INT
+while :;do step; sleep 10 & wait $!;done

@@ -1,0 +1,59 @@
+--- a/package/network/services/dropbear/files/dropbear.init
++++ b/package/network/services/dropbear/files/dropbear.init
+@@ -183,6 +183,32 @@
+ 		'mdns:bool:1'
+ }
+ 
++# netifd can advertise a LAN address before the kernel completes IPv6 DAD.
++# Only retain configured addresses present on the current LAN L3 device.
++sios_lan_addresses() {
++    local dev candidates current addr ready tries=0
++    while :; do
++        dev=
++        candidates=
++        ready=
++        network_get_device dev lan
++        network_get_ipaddrs_all candidates lan
++        if [ -n "$dev" ] && [ -n "$candidates" ]; then
++            current=$(ip -o addr show dev "$dev" 2>/dev/null |
++                awk '$3 ~ /^(inet|inet6)$/ && !/ (tentative|dadfailed) / {split($4,a,"/"); print a[1]}')
++            for addr in $candidates; do
++                echo "$current" | grep -Fxq -- "$addr" && ready="${ready:+$ready }$addr"
++            done
++            [ "$ready" != "$candidates" ] || break
++        fi
++        [ "$tries" -lt 3 ] || break
++        tries=$((tries + 1))
++        sleep 1
++        network_flush_cache
++    done
++    if_ipaddrs=$ready
++}
++
+ dropbear_instance()
+ {
+ 	[ "$2" = 0 ] || {
+@@ -270,7 +296,11 @@
+ 			[ -n "$n" ] || continue
+ 
+ 			if_ipaddrs=
+-			network_get_ipaddrs_all if_ipaddrs "$n"
++			if [ "$n" = lan ]; then
++				sios_lan_addresses
++			else
++				network_get_ipaddrs_all if_ipaddrs "$n"
++			fi
+ 			[ -n "${if_ipaddrs}" ] || {
+ 				logger -s -t "${NAME}" -p daemon.err \
+ 				  "Network interface '$n' has no suitable IP address(es)!"
+@@ -299,6 +329,10 @@
+ 		break
+ 	done
+ 
++	# Never fall through to wildcard listening for a configured interface.
++	if [ -z "$iface" ] && [ -n "$Interface" ] && [ -z "$ipaddrs" ]; then
++		return 1
++	fi
+ 	local pid_file="/var/run/${NAME}.${1}.pid"
+ 
+ 	procd_open_instance
