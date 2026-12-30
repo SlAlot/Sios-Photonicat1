@@ -39,6 +39,12 @@ nft 'add chain inet verify before { type filter hook output priority -151; polic
 nft 'add rule inet verify before udp dport 21003 ct mark set 0x00340000'
 nft 'add rule inet verify before udp dport 21004 meta mark set 0x51'
 nft 'add rule inet verify before udp dport 21005 ct mark set 0x40000001'
+nft 'add rule inet verify before udp dport 21006 ct mark set 0xa20000'
+nft 'add rule inet verify before udp dport 21007 ct mark set 0xa10000'
+nft 'add rule inet verify before udp dport 21008 meta mark set 0x51 ct mark set 0xa10000'
+nft 'add rule inet verify out udp dport 21006 meta mark 0xa20000 ct mark 0xa20000 counter'
+nft 'add rule inet verify out udp dport 21007 meta mark 0xa20000 ct mark 0xa20000 counter'
+nft 'add rule inet verify out udp dport 21008 meta mark 0x51 ct mark 0xa10000 counter'
 for pair in 21000:0xa10000 21001:0xa20000 21002:0xa10000;do
     nft "add rule inet verify out udp dport ${pair%:*} meta mark ${pair#*:} counter"
 done
@@ -46,10 +52,10 @@ nft 'add rule inet verify out udp dport 21003 meta mark 0 ct mark 0x00340000 cou
 nft 'add rule inet verify out udp dport 21004 meta mark 0x51 ct mark 0 counter'
 nft 'add rule inet verify out udp dport 21005 meta mark 0 ct mark 0x40000001 counter'
 send(){ python3 -c 'import socket,sys;socket.socket(socket.AF_INET,socket.SOCK_DGRAM).sendto(b"x",("198.51.100.1",int(sys.argv[1])))' "$1"; }
-send 21003;send 21004;send 21005
+send 21003;send 21004;send 21005;send 21006;send 21008
 nft -f "$1/primary";send 21000
-nft -f "$1/backup";send 21001
+nft -f "$1/backup";send 21001;send 21007
 nft -f "$1/primary";send 21002
-nft list chain inet verify out | awk '/dport 2100[0-5] .*counter packets 1 bytes/{n++}END{exit n!=6}'
-echo 'PASS primary, backup, restored primary and three proxy mark cases'
+nft list chain inet verify out | awk '/dport 2100[0-8] .*counter packets 1 bytes/{n++}END{exit n!=9}'
+echo 'PASS primary, backup, restored primary and sticky path, lost path and four proxy mark cases'
 NS

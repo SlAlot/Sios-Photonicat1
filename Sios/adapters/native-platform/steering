@@ -10,8 +10,15 @@ claim(){
     echo "$2" >"$1" && [ "$(cat "$1")" = "$2" ] || rm -f "$state/$3"
 }
 release(){
+    # A positive netifd override takes ownership even if it wrote the same size.
+    manual=$(uci -q get 'network.@globals[0].steering_flows' 2>/dev/null) || manual=
+    case "$manual" in ''|*[!0-9]*) manual=0;; esac
     for f in "$state"/rx-* "$state"/global;do
         [ -f "$f" ] || continue
+        if [ "$manual" -gt 0 ];then
+            rm -f "$f"
+            continue
+        fi
         read -r node val idx <"$f" || continue
         case "$node" in
             "$global") [ "$val" = 8192 ] || continue;;
@@ -36,7 +43,14 @@ step(){
     for dev in /sys/class/net/eth* /sys/class/net/wan /sys/class/net/lan* /sys/class/net/wwan* /sys/class/net/phy* /sys/class/net/wlan* /sys/class/net/tun* /sys/class/net/utun* /sys/class/net/rmnet*;do
         [ -r "$dev/ifindex" ] || continue
         # Never assign queues belonging to a USB modem or a USB uplink.
-        case "$(readlink -f "$dev/device")" in */usb[0-9]*/*) continue;; esac
+        # A virtual mux child may hide the physical USB ancestry.
+        case "${dev##*/}" in
+            tun*|utun*) ;;
+            *)
+                [ -d "$dev/device" ] || continue
+                physical=$(readlink -f "$dev/device") || continue
+                case "$physical" in */usb[0-9]*/*) continue;; esac;;
+        esac
         idx=$(cat "$dev/ifindex") || continue
         case "$idx" in ''|*[!0-9]*|0) continue;; esac
         for q in "$dev"/queues/rx-*;do

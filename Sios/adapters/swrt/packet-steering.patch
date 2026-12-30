@@ -24,7 +24,7 @@
  
  cpus = slice(cpus, 0, 64);
 +for (let i = 0; i < length(cpus); i++) {
-+	if (cpus[i].id != i || trim(readfile('/sys/bus/cpu/devices/cpu' + i + '/online') || '1') == '0')
++	if (!disable && (cpus[i].id != i || trim(readfile('/sys/bus/cpu/devices/cpu' + i + '/online') || '1') == '0'))
 +		exit(0);
 +}
  if (length(cpus) < 2)

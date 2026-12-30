@@ -52,6 +52,8 @@ with tempfile.TemporaryDirectory() as tmp:
     assert queues[0][1].read_text()=='256'
     put('sys/bus/cpu/devices/cpu2/online',0)
     assert run('1')==[15,15]
+    assert run('0')==[0,0]
+    assert queues[0][1].read_text()=='256'
     print('PASS GMAC IRQ, multi-core fallback, USB isolation, RFS, disabled, all CPUs and CPU offline')
     # Test rule predicates with real packets. No flowtable required in the host
     # kernel. A hit here proves eligibility only, not an accelerated packet.
