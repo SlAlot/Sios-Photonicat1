@@ -32,6 +32,9 @@ with sync_playwright() as pw:
           if(panel.querySelector('option[value="hardware"]') || !panel.textContent.includes('lanA') ||
              !panel.textContent.includes('软件卸载规则已加载') || !panel.textContent.includes('未知') ||
              !panel.textContent.includes('未启用')) throw Error('GMAC readback');
+          const unverified=render({proxy_policy:{protected:false}});
+          if(unverified.textContent.includes('软件卸载规则已加载') ||
+             !unverified.textContent.includes('未确认卸载规则')) throw Error('missing rule shown as verified');
           const legacy=render({mode:'hardware',running_mode:'hardware',ethernet_offload:null});
           if(legacy.querySelector('select').value!=='software' || !legacy.textContent.includes('暂未读到') || legacy.textContent.includes('硬件卸载已启用')) throw Error('legacy offload');
           if(!render({hardware_flow_supported:true}).querySelector('option[value="hardware"]'))throw Error('hardware profile');

@@ -81,6 +81,46 @@ fn sqm_enabled(snapshot: &Snapshot) -> Result<bool> {
     Ok(false)
 }
 
+// Check nft's numeric rendering, not just the comment or the presence of ft.
+// A second unguarded admission rule in forward would bypass the first one.
+fn direct_policy_loaded() -> bool {
+    run("nft", &["-n", "list", "chain", "inet", "fw4", "forward"])
+        .is_ok_and(|chain| guarded_forward(&chain))
+}
+
+fn guarded_forward(chain: &str) -> bool {
+    let mut found = false;
+    let mut paused = false;
+    for line in chain.lines() {
+        let (rule, comment) = line.trim().split_once(" comment ").unwrap_or((line, ""));
+        if comment.starts_with("\"!fw4: Sios early pause ") {
+            if found { return false; }
+            paused = true;
+        }
+        let Some((before, target)) = rule.split_once("flow add ") else { continue };
+        if found || target.trim() != "@ft" || comment != r#""Sios direct offload""# {
+            return false;
+        }
+        let words: Vec<_> = before.split_whitespace().collect();
+        let body = match words.as_slice() {
+            ["ct", "direction", "0" | "original", rest @ ..] => rest,
+            _ if paused => return false,
+            rest => rest,
+        };
+        let Some(rest) = body.strip_prefix(&[
+            "iifname", "!=", r#""utun*""#, "oifname", "!=", r#""utun*""#,
+            "iifname", "!=", r#""tun*""#, "oifname", "!=", r#""tun*""#,
+        ]) else { return false };
+        let ["meta", "mark", packet, "ct", "mark", connection, "meta", "l4proto", ..] = rest
+            else { return false };
+        if ![packet, connection].iter().all(|v| matches!(**v, "0" | "0x00000000" | "0x0")) {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
 pub fn read(snapshot: &Snapshot) -> Result<Value> {
     let (_, row) = defaults(snapshot)?;
     Ok(json!({
@@ -94,8 +134,7 @@ pub fn read(snapshot: &Snapshot) -> Result<Value> {
             "openclash": Path::new("/etc/init.d/openclash").exists(),
             "passwall": Path::new("/etc/init.d/passwall").exists(),
             "passwall2": Path::new("/etc/init.d/passwall2").exists(),
-            "protected":run("nft",&["list","chain","inet","fw4","forward"]).ok()
-                .is_some_and(|s|s.lines().any(|l| l.contains("Sios direct offload") && l.contains("flow add @ft")))
+            "protected": direct_policy_loaded()
         },
         "sqm_enabled": sqm_enabled(snapshot)?,
     }))
@@ -135,8 +174,12 @@ pub fn plan(args: &Value, snapshot: &Snapshot) -> Result<Plan> {
 
 pub fn verify(snapshot: &Snapshot) -> Result<()> {
     let (_, row) = defaults(snapshot)?;
-    if runtime()? != configured(row)? {
+    let mode = configured(row)?;
+    if runtime()? != mode {
         return Err(Error::new("unavailable", "防火墙流表正在更新。"));
+    }
+    if mode == "software" && !direct_policy_loaded() {
+        return Err(Error::new("unavailable", "未能确认流量卸载的分流保护规则。"));
     }
     Ok(())
 }
@@ -145,4 +188,21 @@ pub fn verify(snapshot: &Snapshot) -> Result<()> {
 fn reject_unavailable_hardware_even_on_direct_rpc() {
     let err = plan(&json!({"mode":"hardware","expected":"software"}),&Snapshot::default()).err().unwrap();
     assert!(err.message().contains("不支持硬件流卸载"));
+}
+
+#[test]
+fn direct_policy_requires_guards_and_single_admission() {
+    let rule = r#"iifname != "utun*" oifname != "utun*" iifname != "tun*" oifname != "tun*" meta mark 0x00000000 ct mark 0x00000000 meta l4proto { 6, 17 } counter packets 0 bytes 0 flow add @ft comment "Sios direct offload""#;
+    let pause = r#"iifname "br-lan" counter jump reject_to_wan comment "!fw4: Sios early pause example""#;
+    assert!(guarded_forward(rule));
+    assert!(guarded_forward(&format!("{pause}\nct direction 0 {rule}")));
+    assert!(guarded_forward(&format!("{pause}\nct direction original {rule}")));
+    assert!(!guarded_forward(&format!("{pause}\n{rule}")));
+    assert!(!guarded_forward(&format!("{rule}\n{pause}")));
+    assert!(!guarded_forward(&format!("{rule}\nflow add @ft")));
+    assert!(!guarded_forward(&rule.replace("meta mark 0x00000000", "meta mark & 0xff00ffff 0")));
+    assert!(!guarded_forward(&rule.replace("ct mark 0x00000000", "ct mark 0xa10000")));
+    assert!(!guarded_forward(&rule.replace("utun*", "other*")));
+    assert!(!guarded_forward("flow add @ft comment \"Sios direct offload\""));
+    assert!(!guarded_forward(""));
 }

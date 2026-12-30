@@ -38,6 +38,15 @@ running=no
 step
 test "$(cat "$global")" = 0
 test "$(cat "$a/rps_flow_cnt")" = 0
+# Do not take ownership back after observing an administrator change.
+running=yes;step
+echo 0 > "$a/rps_flow_cnt";echo 4096 > "$global";step
+test "$(cat "$a/rps_flow_cnt")" = 0
+echo 512 > "$a/rps_flow_cnt";echo 8192 > "$global";step
+running=no;step
+test "$(cat "$a/rps_flow_cnt")" = 512
+test "$(cat "$global")" = 8192
+echo 0 > "$a/rps_flow_cnt"
 echo 4096 > "$global"
 running=yes;step
 echo 64 > "$a/rps_flow_cnt"

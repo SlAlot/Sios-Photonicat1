@@ -5,7 +5,21 @@ state=/var/run/sios-rfs
 global=/proc/sys/net/core/rps_sock_flow_entries
 mkdir -p "$state" || exit 1
 claim(){
-    [ -w "$1" ] && [ "$(cat "$1")" = 0 ] || return 0
+    [ -w "$1" ] || return 0
+    current=$(cat "$1" 2>/dev/null) || return 0
+    if [ -f "$state/$3" ]; then
+        read -r old_node val old_idx <"$state/$3" || return 0
+        if [ "$old_idx" = "$4" ] && [ "$old_node" = "$1" ]; then
+            # Once another writer changes the value, leave it alone until
+            # the next proxy session, even if it later matches our old value.
+            if [ "$val" != held ] && [ "$current" != "$val" ]; then
+                printf '%s held %s\n' "$1" "$4" >"$state/$3"
+            fi
+            return 0
+        fi
+        rm -f "$state/$3"
+    fi
+    [ "$current" = 0 ] || return 0
     printf '%s %s %s\n' "$1" "$2" "$4" >"$state/$3" || return 1
     echo "$2" >"$1" && [ "$(cat "$1")" = "$2" ] || rm -f "$state/$3"
 }
@@ -20,6 +34,10 @@ release(){
             continue
         fi
         read -r node val idx <"$f" || continue
+        if [ "$val" = held ]; then
+            rm -f "$f"
+            continue
+        fi
         case "$node" in
             "$global") [ "$val" = 8192 ] || continue;;
             /sys/class/net/*/queues/rx-*/rps_flow_cnt)

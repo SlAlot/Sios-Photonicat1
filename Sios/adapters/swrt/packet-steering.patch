@@ -49,7 +49,7 @@
 +function gmac_irq_cpu(dev) {
 +	if (disable || all_cpus || length(dev.tasks) || length(dev.netdev) != 1 ||
 +	    length(dev.rx_queues) != 1 ||
-+	    index(readfile(dev.path + '/of_node/compatible') || '', 'rockchip,rk3568-gmac') != 0)
++	    split(readfile(dev.path + '/of_node/compatible') || '', '\x00')[0] != 'rockchip,rk3568-gmac')
 +		return null;
 +	let found = null;
 +	for (let line in irq_lines) {

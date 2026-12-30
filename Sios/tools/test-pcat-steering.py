@@ -45,6 +45,10 @@ with tempfile.TemporaryDirectory() as tmp:
     a,b=run('1')
     assert a!=b and not a&1 and not b&2 and a and b,(a,b)
     assert all(r.read_text()=='512' for _,r in queues)
+    put('sys/devices/platform/mac0/of_node/compatible','rockchip,rk3568-gmac-other\0')
+    assert run('1')[0]==1
+    put('sys/devices/platform/mac0/of_node/compatible','rockchip,rk3568-gmac\0')
+    assert not run('1')[0]&1
     irq.write_text('0-3')
     assert run('1')[0]==1
     assert run('0')==[0,0]
