@@ -113,6 +113,7 @@ export function backupPage(info,{call,apply,outlet,confirm,configure,setTheme}){
     reviewTitle.textContent=`将恢复 ${r.summary.length} 项设置`;
     restoreDetails.content.replaceChildren(el('p',{},filename.textContent),backupItems(r.summary));
     notices.replaceChildren(
+      ...(r.lock_schedule===true?[el('p',{class:'backup-warning'},icon('info'),'将覆盖对应模组的定时锁频和锁小区计划。恢复时不改变当前锁定，已启用的任务从下一个匹配时刻执行。')]:[]),
       ...(r.firewall_off===true?[el('p',{class:'backup-warning'},icon('info'),'恢复后防火墙保护及开机启动都会关闭。')]:[]),
       ...(r.management_address?[el('p',{},el('strong',{},'应用后的管理地址'),el('span',{},r.management_address))]:[]));
     result.hidden=false;selected=input;inspection=r;
@@ -124,7 +125,7 @@ export function backupPage(info,{call,apply,outlet,confirm,configure,setTheme}){
       const {revision,management_address:address,firewall_off:firewallOff}=inspection;
       const reconnect=address?`应用后的管理地址：${address}。无线设备可能需要重新连接。`:'应用后网络或 Wi-Fi 可能短时断开。';
       const warning=firewallOff===true?' 此备份将关闭防火墙保护，重启后也不会自动开启。':'';
-      if(!await confirm('恢复 Sios 设置？',`${reconnect}仅覆盖列出的设置，不会自动回滚。${warning}`,'应用')){
+      if(!await confirm('恢复 Sios 设置？',`${reconnect}仅覆盖列出的设置，不会自动回滚。${warning}${inspection.lock_schedule===true?' 定时锁定将按设备本地时间执行，请核对时区和启用状态。':''}`,'应用')){
         checkStatus.textContent='已取消，未更改任何设置。';return;
       }
       const input=selected;

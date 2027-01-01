@@ -16,6 +16,7 @@ struct Lab {
     bands: Mutex<BTreeMap<String, String>>,
     cell: Mutex<String>,
     writes: Mutex<Vec<String>>,
+    forbid_query: AtomicBool,
     pending: AtomicBool,
     offline: AtomicBool,
     uci: Mutex<Option<Value>>,
@@ -66,6 +67,10 @@ impl Source for Lab {
         Ok(vec![self.row.lock().unwrap().clone()])
     }
     fn query(&self, _: &str, cmd: &str, _: &str, model: &str) -> Result<String> {
+        assert!(
+            !self.forbid_query.load(Ordering::Acquire),
+            "backup must not send AT"
+        );
         if model == "mt5700m-cn" {
             let mut cell = self.cell.lock().unwrap();
             match cmd {
@@ -438,8 +443,130 @@ fn weekly_private_backup_roundtrip() {
         restored.read("slot", true).unwrap()["lockSchedule"],
         req["rules"]
     );
+    // Repeat via the settings API, without copying the native private file.
+    dev.forbid_query.store(true, Ordering::Release);
+    let snapshot = json!({"action":"snapshot"});
+    let rules = restored.archive(&snapshot).unwrap();
+    fs::remove_file(&path).unwrap();
+    let import = json!({"action":"restore","rules":rules,"previous":{}});
+    assert_eq!(restored.archive(&import).unwrap(), rules);
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    let mut restarted = worker(&dev);
+    restarted.io = store();
+    assert_eq!(restarted.archive(&snapshot).unwrap(), rules);
+    restarted.tick().unwrap();
+    assert_eq!(dev.writes.lock().unwrap().len(), 1);
     fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     assert!(restored.load().is_err());
     fs::remove_file(&path).unwrap();
     fs::remove_dir(&root).unwrap();
+}
+
+#[test]
+fn settings_archive_roundtrip_is_passive_and_skips_current_minute() {
+    assert!(crate::rpc::methods().get("weekly_archive").is_none());
+    for model in ["rm550v-gl", "rm520n-gl", "mt5700m-cn"] {
+        for op in [band(), cell()] {
+            let (dev, w) = lab(model);
+            let mut req = payload(op);
+            req["rules"][1]["enabled"] = json!(false);
+            w.save(&req).unwrap();
+            let id = target(&dev.row.lock().unwrap()).unwrap();
+            let snapshot = json!({"action":"snapshot"});
+            dev.forbid_query.store(true, Ordering::Release);
+            let saved = w.archive(&snapshot).unwrap();
+            assert_eq!(saved, json!({id.clone():req["rules"]}));
+            let archive = serde_json::to_string(&saved).unwrap();
+            for private in ["watermark", "status", "result", "testmodem", "slot", model] {
+                assert!(!archive.contains(private));
+            }
+            // Restore an exported configuration over a new, empty store.
+            *dev.db.lock().unwrap() = None;
+            CLOCK.set(START);
+            let check = json!({"action":"check","rules":saved});
+            assert_eq!(w.archive(&check).unwrap(), saved);
+            assert!(dev.db.lock().unwrap().is_none());
+            let restore = json!({"action":"restore","rules":saved,"previous":{}});
+            assert_eq!(w.archive(&restore).unwrap(), saved);
+            assert_eq!(w.archive(&restore).unwrap_err().code, "LOCK_PLAN_CHANGED");
+            let w = worker(&dev);
+            assert_eq!(w.archive(&snapshot).unwrap(), saved);
+            w.tick().unwrap();
+            assert!(dev.writes.lock().unwrap().is_empty());
+            assert_eq!(w.load().unwrap()[&id].watermark, START);
+            dev.forbid_query.store(false, Ordering::Release);
+            CLOCK.set("2027-01-03 7 22:00");
+            w.tick().unwrap();
+            assert_eq!(dev.writes.lock().unwrap().len(), 1);
+            assert_eq!(w.archive(&snapshot).unwrap(), saved);
+            CLOCK.set("2027-01-04 1 07:00");
+            w.tick().unwrap();
+            assert_eq!(dev.writes.lock().unwrap().len(), 1);
+        }
+    }
+}
+
+#[test]
+fn settings_archive_rejects_invalid_foreign_and_busy_without_partial_changes() {
+    let (dev, w) = lab("rm520n-gl");
+    let id = target(&dev.row.lock().unwrap()).unwrap();
+    w.save(&payload(cell())).unwrap();
+    dev.forbid_query.store(true, Ordering::Release);
+    let before = dev.db.lock().unwrap().clone();
+    let previous = w.archive(&json!({"action":"snapshot"})).unwrap();
+    let mut request = json!({"action":"restore","previous":previous,"rules":{id.clone():payload(band())["rules"]}});
+    for bad in [
+        "target",
+        "empty",
+        "foreign",
+        "conflict",
+        "extra",
+        "unsupported",
+        "limit",
+        "store",
+        "busy",
+        "changed",
+        "stale",
+        "off",
+    ] {
+        let mut req = request.clone();
+        let mut guard = None;
+        match bad {
+            "empty" => req["rules"][&id] = json!([]),
+            "foreign" => req["rules"]["f".repeat(64)] = payload(band())["rules"].clone(),
+            "target" => {
+                req["rules"][&id][0]["operation"] = json!({"mode":"cell","rat":"NR","entries":[{"band":28,"arfcn":633984,"pci":0,"scsType":1}]})
+            }
+            "conflict" => req["rules"][&id][1] = req["rules"][&id][0].clone(),
+            "extra" => req["rules"][&id][0]["result"] = json!("forged"),
+            "unsupported" => req["rules"][&id][0]["operation"]["entries"][0]["band"] = json!(999),
+            "limit" => req["rules"][&id] = json!(vec![req["rules"][&id][0].clone(); 17]),
+            "store" => dev.fail_store.store(true, Ordering::Release),
+            "busy" => guard = Some(w.radio.gate.lock().unwrap()),
+            "changed" => dev.row.lock().unwrap()["port"] = json!("/dev/other"),
+            "stale" => req["previous"] = json!({}),
+            "off" => dev.row.lock().unwrap()["controlReadOnly"] = json!(true),
+            _ => unreachable!(),
+        }
+        assert!(w.archive(&req).is_err(), "{bad}");
+        drop(guard);
+        dev.fail_store.store(false, Ordering::Release);
+        dev.row.lock().unwrap()["port"] = json!("/dev/testmodem");
+        dev.row.lock().unwrap()["controlReadOnly"] = json!(false);
+        assert_eq!(*dev.db.lock().unwrap(), before);
+    }
+    // A plan for a different modem, not in the import, remains unchanged.
+    let other = "b".repeat(64);
+    let mut plans = w.load().unwrap();
+    let plan = serde_json::from_value(json!(plans[&id])).unwrap();
+    plans.insert(other.clone(), plan);
+    w.store(&plans).unwrap();
+    request["previous"] = w.archive(&json!({"action":"snapshot"})).unwrap();
+    let saved = w.archive(&request).unwrap();
+    assert_eq!(saved[&other], previous[&id]);
+    assert_eq!(saved[&id], payload(band())["rules"]);
+    assert!(dev.writes.lock().unwrap().is_empty());
 }

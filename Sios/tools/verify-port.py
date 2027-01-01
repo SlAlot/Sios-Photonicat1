@@ -92,4 +92,5 @@ if args.ui:
     tool("check-port-ui",args.output)
     tool("test-sms-editor",args.output/"www-sios")
     tool("test-lock-plan",args.output/"www-sios")
+    tool("test-lock-backup",args.output/"www-sios")
 print("Verified offline staging only:",args.output)

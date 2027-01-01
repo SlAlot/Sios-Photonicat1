@@ -121,3 +121,5 @@ python3 tools/stage.py x86_64-unknown-linux-musl out/guest
 ### 光影猫本地定时锁定
 
 `wlmb-server` 的 `network-panel.lock_schedule_save` 仅供 Sios 通过 rpcd 调用，不增加小程序 HTTP 路由。调用者须有 Sios 的 `cellular`、`panel_read`、`panel_control` 以及 network-panel 的 `lock_status`、`lock_execute`、`lock_schedule_save`、`control_result` 权限。只有通过检查的状态任务才携带计划，保存任务结果仅原会话可读。编译时保留仓库中的 `core/lock_schedule.rs` 和 `companion/docs`。见 [光影猫验收](../docs/SWRT.md#光影猫的定时锁定)。
+
+Sios 配置备份通过仅 root 可用的本地套接字调用 `weekly_archive`。该操作不注册为 rpcd 方法，也不增加 HTTP 路由。事务引擎在原有备份权限之外检查上述七项权限，恢复前再次核对。执行器只接收规则快照，负责绑定核验、并发检查、原子保存和回读。禁止让 Web 前端直接读写计划文件或在导入时查询串口。

@@ -1,4 +1,5 @@
 // The QModem broker owns serial access. Plans contain typed operations, never AT strings.
+mod archive;
 use super::*;
 use crate::{
     host_controls::HostIo,
@@ -155,17 +156,21 @@ impl RadioControls {
         self.writable()?;
         let rows = self.source.modems()?;
         let row = rows.iter().find(|r| r["id"] == key).ok_or_else(changed)?;
+        Self::unique(&rows, row)?;
+        target(row)?;
+        Ok(row.clone())
+    }
+    fn unique(rows: &[Value], row: &Value) -> Result<()> {
         if rows.len() > 64
             || rows
                 .iter()
-                .filter(|r| r["id"] == key || r["port"] == row["port"])
+                .filter(|r| r["id"] == row["id"] || r["port"] == row["port"])
                 .count()
                 != 1
         {
             return Err(changed());
         }
-        target(row)?;
-        Ok(row.clone())
+        Ok(())
     }
     fn validate_step(row: &Value, state: &Value, op: &Value) -> Result<()> {
         let model = row["model"].as_str().ok_or_else(changed)?;
@@ -192,6 +197,14 @@ impl RadioControls {
                 return Err(invalid());
             }
         }
+        Self::check_channels(rat, op)?;
+        if Self::commands(row, op, state)?.is_empty() {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn check_channels(rat: &str, op: &Value) -> Result<()> {
         if op["mode"] == "cell" {
             for entry in op["entries"].as_array().ok_or_else(invalid)? {
                 if let Some(b) = entry["band"].as_u64() {
@@ -206,9 +219,6 @@ impl RadioControls {
                     }
                 }
             }
-        }
-        if Self::commands(row, op, state)?.is_empty() {
-            return Err(invalid());
         }
         Ok(())
     }

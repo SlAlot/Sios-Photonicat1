@@ -143,7 +143,7 @@ fn list(raw: &str, separator: char) -> Result<Vec<u64>> {
     }
     Ok(out.into_iter().collect())
 }
-fn allowed(model: &str, rat: &str) -> Result<Vec<u64>> {
+pub(crate) fn allowed(model: &str, rat: &str) -> Result<Vec<u64>> {
     let inv = band_inventory::presets(model);
     let field = if rat == "NR_NSA" {
         "NRNSA"

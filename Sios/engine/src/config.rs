@@ -237,6 +237,8 @@ pub struct Plan {
     pub(crate) sms_forward: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) ai_settings: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) lock_schedule: Option<Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) backup_radios: Vec<String>,
 }
@@ -595,6 +597,7 @@ impl Task {
         self.plan.client_labels = None;
         self.plan.sms_forward = None;
         self.plan.ai_settings = None;
+        self.plan.lock_schedule = None;
         self.plan.ddns_power = None;
         self.plan.firewall_power = None;
         self.modem_attempt = None;
@@ -1133,6 +1136,7 @@ fn build_task(
         && plan.client_labels.is_none()
         && plan.sms_forward.is_none()
         && plan.ai_settings.is_none()
+        && plan.lock_schedule.is_none()
         && !plan.ddns_power.is_some_and(|p| p.changed)
         && !plan.firewall_power.is_some_and(|p| p.changed)
     {
@@ -1336,6 +1340,7 @@ fn apply_locked(session: &str, mut task: Task, args: &Value) -> Result<Value> {
     {
         crate::platform::access(session, "modem_profile")?;
     }
+    crate::settings_backup::check_weekly(session, &task.plan)?;
     let _vendor_lock = match scope {
         Scope::Multiwan | Scope::AccessPoint => Some(crate::multiwan::vendor_guard()?),
         Scope::Backup if task.before.get("mwan3") != task.after.get("mwan3") => {
@@ -1509,6 +1514,7 @@ fn apply_locked(session: &str, mut task: Task, args: &Value) -> Result<Value> {
         || task.plan.client_labels.is_some()
         || task.plan.sms_forward.is_some()
         || task.plan.ai_settings.is_some()
+        || task.plan.lock_schedule.is_some()
         || task.plan.ddns_power.is_some()
         || task.plan.firewall_power.is_some())
         && snapshot_for(scope, None).is_ok_and(|actual| actual == task.after)
@@ -1549,13 +1555,20 @@ fn apply_locked(session: &str, mut task: Task, args: &Value) -> Result<Value> {
         if matches!(scope, Scope::Backup)
             && let Err(e) = crate::settings_backup::apply_private_settings(&task.plan, &task.files)
         {
-            task.state = if task.plan.changes.is_empty() {
+            task.state = if task.plan.lock_schedule.is_some() {
+                "unverified"
+            } else if task.plan.changes.is_empty() {
                 "failed"
             } else {
                 "partial"
             }
             .into();
-            task.message = "短信转发或智能助手设置写入失败，请检查配置。".into();
+            task.message = if task.plan.lock_schedule.is_some() {
+                "恢复结果未确认，请核对定时锁定和其他已选设置，不要重复提交。"
+            } else {
+                "短信转发或智能助手设置写入失败，请检查配置。"
+            }
+            .into();
             task.release();
             task.save()?;
             return Err(e);

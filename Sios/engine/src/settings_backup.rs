@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 const FORMAT: &str = "sios-settings";
 const VERSION: u16 = 1;
 mod upload;
+mod weekly;
 
 const INLINE_BYTES: usize = 12 * 1024;
 const MAX_BYTES: usize = 112 * 1024;
@@ -46,6 +47,18 @@ const SECTIONS: [&str; 29] = [
 
 pub(crate) fn info(session: &str) -> Result<Value> {
     let board = board().ok();
+    let mut sections = SECTIONS
+        .iter()
+        .copied()
+        .take(if crate::air6::firmware() {
+            SECTIONS.len() - 1
+        } else {
+            SECTIONS.len()
+        })
+        .collect::<Vec<_>>();
+    if weekly::permitted(session)? {
+        sections.push(weekly::TITLE);
+    }
     let allowed = crate::maintenance::permit(session, "ubus", "sios", "settings_backup_export")?;
     let can_restore =
         crate::maintenance::permit(session, "ubus", "sios", "settings_backup_inspect")?
@@ -55,7 +68,7 @@ pub(crate) fn info(session: &str) -> Result<Value> {
     Ok(
         json!({"supported":board.is_some(),"board":board,"allowed":allowed,
         "can_restore":can_restore,"max_bytes":MAX_BYTES,"inline_bytes":INLINE_BYTES,
-        "chunk_bytes":if can_upload { upload::CHUNK_BYTES } else { 0 },"sections":SECTIONS.iter().take(if crate::air6::firmware() { SECTIONS.len() - 1 } else { SECTIONS.len() }).collect::<Vec<_>>()}),
+        "chunk_bytes":if can_upload { upload::CHUNK_BYTES } else { 0 },"sections":sections}),
     )
 }
 
@@ -129,6 +142,8 @@ struct Settings {
     ai_settings: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     modem_profiles: Option<Vec<crate::modem::BackupProfile>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lock_schedule: Option<Value>,
 }
 
 impl Settings {
@@ -192,6 +207,9 @@ impl Settings {
         }) {
             skipped.push(json!({"section":"双频合一前的独立配置",
                 "reason":"已保存当前两个频段的无线设置，不包含网络面板保留的合一前名称和密码"}));
+        }
+        if self.lock_schedule.is_some() {
+            sections.push(weekly::TITLE);
         }
         json!({"sections":sections,"skipped":skipped})
     }
@@ -415,6 +433,7 @@ fn decode(input: &str, board: &str) -> Result<Archive> {
         && backup.settings.ai_settings.is_none()
         && backup.settings.preferences.is_none()
         && backup.settings.modem_profiles.is_none()
+        && backup.settings.lock_schedule.is_none()
     {
         return Err(invalid("备份没有可恢复的设置。"));
     }
@@ -487,6 +506,7 @@ pub(crate) fn export(session: &str, args: &Value) -> Result<Value> {
     let usb_tether = allow_usb_tether
         .then(|| crate::extra_links::backup_usb_tether(&s, &board))
         .flatten();
+    let allow_weekly = weekly::permitted(session)?;
     let archive = Archive {
         format: FORMAT.into(),
         schema: VERSION,
@@ -554,6 +574,11 @@ pub(crate) fn export(session: &str, args: &Value) -> Result<Value> {
             preferences: allow_preferences.then(|| export_preferences(&s)).flatten(),
             sms_forward: sms.then(|| read_private_json(SMS)).flatten(),
             ai_settings: ai.then(|| read_private_json(AI)).flatten(),
+            lock_schedule: if allow_weekly {
+                Some(weekly::snapshot()?).filter(|v| v.as_object().is_some_and(|m| !m.is_empty()))
+            } else {
+                None
+            },
             modem_profiles: allow_modem_profiles
                 .then(|| crate::modem::backup(&s))
                 .flatten(),
@@ -595,6 +620,11 @@ pub(crate) fn export(session: &str, args: &Value) -> Result<Value> {
         ai,
         allow_modem_profiles,
     ]);
+    if weekly::ready() && archive.settings.lock_schedule.is_none() {
+        if let Some(skipped) = result["skipped"].as_array_mut() {
+            skipped.push(json!({"section":weekly::TITLE,"reason":if allow_weekly {"暂无定时任务"}else{"无读取权限"}}));
+        }
+    }
     if file.len() <= INLINE_BYTES {
         result["file"] = json!(file);
     } else {
@@ -659,7 +689,7 @@ pub(crate) fn inspect(session: &str, args: &Value) -> Result<Value> {
     }
     Ok(
         json!({"revision":revision,"summary":plan.summary,"management_address":plan.management_address,
-            "firewall_off":plan.firewall_power.is_some_and(|power| !power.enabled && power.changed)}),
+            "lock_schedule":plan.lock_schedule.is_some(),"firewall_off":plan.firewall_power.is_some_and(|power| !power.enabled && power.changed)}),
     )
 }
 
@@ -763,6 +793,7 @@ const AI: &str = "/etc/sios-ai/provider.json";
 type Files = std::collections::BTreeMap<String, Vec<u8>>;
 pub(crate) fn private_snapshot() -> Result<Files> {
     let mut files = Files::new();
+    weekly::record(&mut files)?;
     for path in [SMS, AI] {
         match std::fs::read(path) {
             Ok(b) => {
@@ -774,10 +805,18 @@ pub(crate) fn private_snapshot() -> Result<Files> {
     }
     Ok(files)
 }
+pub(crate) fn check_weekly(session: &str, plan: &Plan) -> Result<()> {
+    if let Some(rules) = &plan.lock_schedule {
+        weekly::validate(session, rules)?;
+    }
+    Ok(())
+}
 pub(crate) fn private_matches(plan: &Plan) -> bool {
-    plan.sms_forward
-        .as_ref()
-        .is_none_or(|v| read_private_json(SMS).as_ref() == Some(v))
+    plan.lock_schedule.as_ref().is_none_or(weekly::matches)
+        && plan
+            .sms_forward
+            .as_ref()
+            .is_none_or(|v| read_private_json(SMS).as_ref() == Some(v))
         && plan
             .ai_settings
             .as_ref()
@@ -810,6 +849,13 @@ fn write_config(path: &str, data: &[u8]) -> std::io::Result<()> {
     r
 }
 pub(crate) fn apply_private_settings(plan: &Plan, before: &Files) -> Result<()> {
+    apply_auxiliary(plan, before)?;
+    if let Some(rules) = &plan.lock_schedule {
+        weekly::apply(rules, before)?;
+    }
+    Ok(())
+}
+fn apply_auxiliary(plan: &Plan, before: &Files) -> Result<()> {
     if plan.sms_forward.is_none() && plan.ai_settings.is_none() {
         return Ok(());
     }
@@ -868,6 +914,26 @@ fn private_archive() {
 }
 fn restore_plan(session: &str, backup: Archive, s: &Snapshot) -> Result<Plan> {
     let mut plan = Plan::default();
+    if let Some(rules) = backup.settings.lock_schedule {
+        weekly::validate(session, &rules)?;
+        let rows = rules
+            .as_object()
+            .ok_or_else(|| invalid("定时任务格式错误。"))?;
+        let tasks: Vec<_> = rows
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .collect();
+        let enabled = tasks.iter().filter(|r| r["enabled"] == true).count();
+        plan.summary.push(format!(
+            "{}（{} 个模组，{} 条任务，启用 {} 条）",
+            weekly::TITLE,
+            rows.len(),
+            tasks.len(),
+            enabled
+        ));
+        plan.lock_schedule = Some(rules);
+    }
     if let Some(value) = backup.settings.sms_forward {
         if !crate::air6::firmware()
             || !crate::maintenance::permit(session, "ubus", "sios", "sms_forward_configure")?

@@ -46,6 +46,15 @@ pub struct NativeService {
 }
 impl NativeService {
     pub fn local(&self, method: &str, body: Value) -> Result<Value> {
+        // Only the root-only local socket reaches this dispatcher.
+        // The rpcd method table and HTTP handler do not expose archive access.
+        if method == "weekly_archive" {
+            return self
+                .weekly
+                .get()
+                .ok_or_else(|| PanelError::new("FEATURE_NOT_READY", 501))?
+                .archive(&body);
+        }
         use sha2::{Digest, Sha256};
         let owner = body["ubus_rpc_session"]
             .as_str()

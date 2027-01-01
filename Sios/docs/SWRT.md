@@ -227,7 +227,10 @@ NEW_CLIENT_ROOT 必须是根目录外的新路径。默认只收集已构建的�
 - 只有共享且可写的 QModem 通道、受支持的锁定协议和有效回读才显示编辑器。构建时需同时包含 `/etc/sios/lock-schedule-v1`、新面板程序、事务引擎和 rpcd ACL。服务启动后通过 `/var/run/wlmb-server/lock-schedule.ready` 声明执行器可用。无任务时不会轮询模组。不要为增加型号而在执行器里加入型号判断、固定 AT 口或拨号命令。
 - 周期任务复用手动锁定的能力表、操作校验、串行通道和写后回读。计划按 QModem 配置标识、型号、端口及可用的总线位置和序列号区分。执行前复核实例和接口所有者。更换模组或变更端口后应重新核对任务。同型号同端口且无可区分序列号的硬件可能共用计划。
 - 仅使用已确认归属的 DHCP、QModem 运行时、具有默认路由的静态接口或单栈 DHCPv6 接口。线路建立中、端口占用、身份变化时跳过。离线且非连接中允许解除限制。不会重启、主动重拨、修改 APN、切换 USB 或补发未确认的写入。锁定本身可能改变驻网，选错目标可能持续断网。回读一致只表示模组报告的配置一致。
-- 计划与执行记录保存在 `/etc/wlmb-server/lock-schedule.json`，目录 0700，文件 0600。写入后读回，执行前保存去重标记。通过 `/lib/upgrade/keep.d/sios-lock-schedule` 纳入 OpenWrt 文件备份及保留配置升级。Sios 单独导出的设置 JSON 不含该文件，清空配置升级也不会保留。仅在原设备上恢复，先核对时钟、设备和计划。
+- 计划与执行记录保存在 `/etc/wlmb-server/lock-schedule.json`，目录 0700，文件 0600。写入后读回，执行前保存去重标记。通过 `/lib/upgrade/keep.d/sios-lock-schedule` 纳入 OpenWrt 文件备份及保留配置升级。清空配置升级前请另存备份。
+- 在「系统 → 配置备份」下载 Sios 设置。核对备份结果中有「定时锁频与锁小区」。本机执行器就绪并具备定时锁定权限时，非空计划会写入版本 1 的可选字段 `settings.lock_schedule`。键是模组绑定摘要，值是按周执行的规则列表，含启停状态、日期、时间、锁频、锁小区或恢复自动。该字段不含串口原文、SIM 信息、去重标记或执行结果。其他备份项目仍可能包含密码和令牌，请妥善保管。
+- 恢复前保留当前备份，确认设备、原模组接入位置、时区和本地时间。在预览中核对模组数、任务总数和启用数。只覆盖备份中匹配的模组，旧备份缺少该字段会保留现有计划。空列表不可用来清空计划，删除请使用定时锁定编辑器。绑定不匹配、权限不足、规则冲突、目标不受支持或计划已被修改时先解决提示，再重新检查。
+- 计划恢复本身不改拨号配置，不立即执行或解锁，不补跑当前或错过的分钟。到点才核验实际能力、拨号和共享通道状态。整份备份中的其他网络设置仍可能造成短时断网。通过 `config_status` 确认后，在蜂窝网络的定时锁定中重新读取。结果未确认时先核对实际计划及其他已列设置，切勿重复提交。需要回退时恢复操作前的备份。原先没有任务的模组须单独删除新增计划。
 - 验收时分别检查能力隐藏、直接 RPC 拒绝、旧版本冲突、跨会话隔离、掉线恢复、执行超时及重启去重。独立测试机应保留有线管理通道，先记录手动锁定和拨号状态，测试后停用新增任务并恢复原锁定。回退源码时一并回退协议、面板、页面和适配器。
 
 在 Sios 根目录执行以下离线检查。OUT 和 LAB 必须是未使用的路径。浏览器测试使用暂存静态文件和模拟接口。镜像测试使用原版底包的解包目录，不生成 OTA。
@@ -237,6 +240,7 @@ python3 tools/verify-port.py aarch64-unknown-linux-musl "$OUT" --swrt
 python3 tools/check-adapter-lab.py "$LAB"
 python3 tools/test-sms-editor.py "$OUT/www-sios"
 python3 tools/test-lock-plan.py "$OUT/www-sios"
+python3 tools/test-lock-backup.py "$OUT/www-sios"
 cargo test --locked --manifest-path companion/backend/Cargo.toml --lib radio_controls::weekly
 unshare -Ur cargo test --locked --manifest-path companion/backend/Cargo.toml --lib weekly_private_backup_roundtrip -- --ignored
 python3 tools/test-swrt-image-id.py "$ORIGINAL_ROOTFS"
