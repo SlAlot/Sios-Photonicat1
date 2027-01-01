@@ -1269,7 +1269,7 @@ function lockSchedule(modem,context,capabilities) {
       }
     }
     apply(control,status,async()=>{
-      if(!await confirm('确认修改定时锁定',summary+'。保存不会立即改变网络。执行时会重新拨号，目标不可用时可能持续断网。','确认保存',false,status)) return;
+      if(!await confirm('确认修改定时锁定',summary+'。保存不会立即改变网络。'+(feature('swrt')?'执行时可能短暂断网，拨号仍由 QModem 管理。':'执行时会重新拨号，')+'目标不可用时可能持续断网。','确认保存',false,status)) return;
       const same=(a,b)=>a===b || (a && b && typeof a==='object' && typeof b==='object' &&
         Array.isArray(a)===Array.isArray(b) && Object.keys(a).length===Object.keys(b).length &&
         Object.keys(a).every(k=>Object.hasOwn(b,k) && same(a[k],b[k])));
@@ -1386,7 +1386,7 @@ function lockSchedule(modem,context,capabilities) {
         (r.operation?.mode!=='automatic' && (!Array.isArray(r.operation?.entries) || r.operation.entries.some(e=>!e))));
     if(node.hidden) {close();return;}
     const result=state.lockScheduleResult;
-    last.textContent=result?'最近执行 · '+String(result.slot || "").split(' ').filter((_,i)=>i!==1).join(' ')+' · '+result.status:'';
+    last.textContent=result?'最近执行 · '+String(result.slot || "").replace(/ [1-7] /,' ')+' · '+result.status:'';
     last.hidden=!result;
     render(state.lockSchedule);
   }};

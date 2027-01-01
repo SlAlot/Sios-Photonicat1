@@ -19,7 +19,7 @@ pub fn parse(value: &Value, valid: impl Fn(&Value) -> bool) -> Option<Vec<Rule>>
         if t.len() != 5
             || t[2] != b':'
             || !t[..2].iter().all(u8::is_ascii_digit)
-            || &t[..2] > b"23"
+            || t[..2] > b"23"[..]
             || !(b'0'..=b'5').contains(&t[3])
             || !t[4].is_ascii_digit()
             || r.days.is_empty()

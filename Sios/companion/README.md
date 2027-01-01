@@ -117,3 +117,7 @@ python3 tools/stage.py x86_64-unknown-linux-musl out/guest
 ```
 
 每个程序应各通过一项，退出后 wlmb_guard 应消失，fw4 规则应保持一致，允许包和字节计数增加。native_host 先确认无无线运行接口时拒绝编辑，仅在生成编辑计划时模拟运行能力。UCI 写入、回读及网络配置不变检查都在来宾实际执行。完成后关闭虚拟机并删除磁盘副本、测试文件和暂存目录。
+
+### 光影猫本地定时锁定
+
+`wlmb-server` 的 `network-panel.lock_schedule_save` 仅供 Sios 通过 rpcd 调用，不增加小程序 HTTP 路由。调用者须有 Sios 的 `cellular`、`panel_read`、`panel_control` 以及 network-panel 的 `lock_status`、`lock_execute`、`lock_schedule_save`、`control_result` 权限。只有通过检查的状态任务才携带计划，保存任务结果仅原会话可读。编译时保留仓库中的 `core/lock_schedule.rs` 和 `companion/docs`。见 [光影猫验收](../docs/SWRT.md#光影猫的定时锁定)。

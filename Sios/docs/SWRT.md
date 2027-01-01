@@ -218,7 +218,17 @@ NEW_CLIENT_ROOT 必须是根目录外的新路径。默认只收集已构建的�
 | 无线 wireless、wifi_radios | config_submit 的 wifi 或 wifi_power，合一沿用面板准备与确认流程。只回传 has_key | 核对 config_status、两频段及 wifi_pairing_status。显式分开的主网即使同名也不能联动。未标记的旧配置保留原识别方式。恢复前保存原配置，跨版本回退用升级前的备份。 |
 | 升级 ota_status | 状态核对只读。安装仍需原有授权、镜像校验和确认 | 先验证文件 SHA256 和平台，再读 fwtool 的 imageId。镜像标识由底包、启动区、文件系统和覆盖内容生成，与下载文件 SHA256 分开。重连后比较 bootId、imageId 和 release.imageId，同版本缺证据时保留未知状态，禁止自动重试安装。 |
 | 短信与通知 | 沿用 sms_list、sms_send 等已有授权，测试不得真实发送 | 桌面编辑对话框与移动草稿跨尺寸切换，不加载旧时间线。核对 SIM 尾部填充、网口首次采样和抖动。 |
-| 周期锁频和锁小区 | 仅通用接口和模拟器可验证。光影猫未接本地定时执行器，不声明 lock_schedule，拒绝 lock_schedule_save | 保留原手动操作。不得仅打开页面或权限。 |
+| [定时锁频和锁小区](ADAPTER-REGRESSION.md#定时锁频与锁小区) | 通过 `panel_read.lock_status` 读取，`panel_control.lock_schedule_save` 保存。要求 `cellular` 和两项面板权限 | 由原会话查询 `control_result`，再强制读取 `lockSchedule`。停用任务后按需手动恢复自动选网。 |
+
+### 光影猫的定时锁定
+
+在蜂窝网络原生锁定工具中使用「定时锁定」。沿用 Sios 每周规则，每个模组最多 16 条。恢复自动选网占一条，跨午夜顺延到次日。按路由器本地时间执行，保存不会立即锁定，错过的分钟不追补。修改或删除锁定任务时，请同时核对独立的恢复任务。解除当前限制需要使用手动解锁。
+
+- 只有共享且可写的 QModem 通道、受支持的锁定协议和有效回读才显示编辑器。构建时需同时包含 `/etc/sios/lock-schedule-v1`、新面板程序、事务引擎和 rpcd ACL。服务启动后通过 `/var/run/wlmb-server/lock-schedule.ready` 声明执行器可用。无任务时不会轮询模组。不要为增加型号而在执行器里加入型号判断、固定 AT 口或拨号命令。
+- 周期任务复用手动锁定的能力表、操作校验、串行通道和写后回读。计划按 QModem 配置标识、型号、端口及可用的总线位置和序列号区分。执行前复核实例和接口所有者。更换模组或变更端口后应重新核对任务。同型号同端口且无可区分序列号的硬件可能共用计划。
+- 仅使用已确认归属的 DHCP、QModem 运行时、具有默认路由的静态接口或单栈 DHCPv6 接口。线路建立中、端口占用、身份变化时跳过。离线且非连接中允许解除限制。不会重启、主动重拨、修改 APN、切换 USB 或补发未确认的写入。锁定本身可能改变驻网，选错目标可能持续断网。回读一致只表示模组报告的配置一致。
+- 计划与执行记录保存在 `/etc/wlmb-server/lock-schedule.json`，目录 0700，文件 0600。写入后读回，执行前保存去重标记。通过 `/lib/upgrade/keep.d/sios-lock-schedule` 纳入 OpenWrt 文件备份及保留配置升级。Sios 单独导出的设置 JSON 不含该文件，清空配置升级也不会保留。仅在原设备上恢复，先核对时钟、设备和计划。
+- 验收时分别检查能力隐藏、直接 RPC 拒绝、旧版本冲突、跨会话隔离、掉线恢复、执行超时及重启去重。独立测试机应保留有线管理通道，先记录手动锁定和拨号状态，测试后停用新增任务并恢复原锁定。回退源码时一并回退协议、面板、页面和适配器。
 
 在 Sios 根目录执行以下离线检查。OUT 和 LAB 必须是未使用的路径。浏览器测试使用暂存静态文件和模拟接口。镜像测试使用原版底包的解包目录，不生成 OTA。
 
@@ -227,6 +237,8 @@ python3 tools/verify-port.py aarch64-unknown-linux-musl "$OUT" --swrt
 python3 tools/check-adapter-lab.py "$LAB"
 python3 tools/test-sms-editor.py "$OUT/www-sios"
 python3 tools/test-lock-plan.py "$OUT/www-sios"
+cargo test --locked --manifest-path companion/backend/Cargo.toml --lib radio_controls::weekly
+unshare -Ur cargo test --locked --manifest-path companion/backend/Cargo.toml --lib weekly_private_backup_roundtrip -- --ignored
 python3 tools/test-swrt-image-id.py "$ORIGINAL_ROOTFS"
 python3 tools/check-swrt-fetch.py "$ORIGINAL_ROOTFS"
 ~~~

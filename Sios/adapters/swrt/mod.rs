@@ -184,6 +184,23 @@ fn invoke(binary: &str, m: &str, args: &Value, token: &str) -> Result<Value> {
         err["message"].as_str().unwrap_or("设备未确认操作。"),
     ))
 }
+fn schedule_ready() -> bool {
+    file("/etc/sios/lock-schedule-v1") && file("/var/run/wlmb-server/lock-schedule.ready")
+}
+fn schedule_allowed(can: impl Fn(&'static str) -> bool, ready: bool) -> bool {
+    ready
+        && ["cellular", "panel_read", "panel_control"]
+            .into_iter()
+            .all(can)
+}
+#[test]
+fn schedule_requires_worker_and_all_grants() {
+    assert!(!schedule_allowed(|_| true, false));
+    for missing in ["cellular", "panel_read", "panel_control"] {
+        assert!(!schedule_allowed(|m| m != missing, true));
+    }
+    assert!(schedule_allowed(|_| true, true));
+}
 fn file(path: &str) -> bool {
     Path::new(path).is_file()
 }
@@ -396,6 +413,9 @@ pub fn discover(profile: &mut Value, allowed: &[&str]) {
         methods.retain(|m| *m != "config_submit")
     }
     let mut features = vec!["swrt"];
+    if schedule_allowed(|m| methods.contains(&m), schedule_ready()) {
+        features.push("lock_schedule");
+    }
     if methods.contains(&"ota")
         && methods.contains(&"ota_status")
         && file("/www-sios/cgi-bin/sios-firmware-upload")
@@ -574,7 +594,22 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
         }
         "cellular_quota_save" if !can("cellular") => return Err(unsupported()),
         "modem_profile" => return Err(Error::new("unsupported", "请通过配置任务更新拨号参数。")),
-        "panel_control" if matches!(args["method"].as_str(),Some("configure" | "lock_schedule_save")) => return Err(unsupported()),
+        "panel_control" if args["method"] == "configure" => return Err(unsupported()),
+        "panel_control" if args["method"] == "lock_schedule_save" => {
+            if !equipment(m) || !schedule_allowed(&can, schedule_ready()) {
+                return Err(unsupported());
+            }
+            let payload = args["payload"]
+                .as_str()
+                .and_then(|s| serde_json::from_str(s).ok())
+                .filter(crate::lock_schedule::valid_request)
+                .ok_or_else(|| Error::new("invalid_input", "定时锁定参数无效或时段冲突。"))?;
+            return engine(
+                m,
+                &json!({"method":"lock_schedule_save","payload":payload.to_string()}),
+                token,
+            );
+        }
         _ => {}
     }
     if !equipment(m) {

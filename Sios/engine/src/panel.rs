@@ -85,6 +85,11 @@ pub fn control(session: &str, args: &Value) -> Result<Value> {
         .map_err(|_| Error::new("invalid_input", "设备操作参数无效。"))?;
     let modem = || string(&values, "modem");
     let payload = match method {
+        "lock_schedule_save" => {
+            crate::platform::access(session, "panel_read")?;
+            crate::platform::access(session, "cellular")?;
+            json!({"payload": values.to_string()})
+        }
         "lock_prepare" | "lock_execute" => {
             let operation = &values["operation"];
             if !operation.is_object() {

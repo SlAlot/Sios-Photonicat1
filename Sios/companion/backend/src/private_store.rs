@@ -23,6 +23,7 @@ impl PrivateStore {
         if ![
             "traffic.json",
             "settings.json",
+            "lock-schedule.json",
             "host.json",
             "wifi-backup.json",
             "sms-read.json",

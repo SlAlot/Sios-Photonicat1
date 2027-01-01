@@ -310,7 +310,7 @@ pub(crate) fn process_capture(
     };
     Ok((success, String::from_utf8_lossy(&raw).into_owned()))
 }
-fn identifier(v: &str) -> bool {
+pub(crate) fn identifier(v: &str) -> bool {
     !v.is_empty()
         && v.len() <= 128
         && v.bytes()

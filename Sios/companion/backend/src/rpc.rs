@@ -35,6 +35,7 @@ pub fn methods() -> Value {
         "at_prepare":{"modem":"","command":"","ubus_rpc_session":""},
         "at_execute":{"modem":"","command":"","confirmation":"","ubus_rpc_session":""},
         "lock_status":{"modem":"","force":false,"ubus_rpc_session":""},
+        "lock_schedule_save":{"payload":"","ubus_rpc_session":""},
         "lock_prepare":{"modem":"","operation":"","ubus_rpc_session":""},
         "lock_execute":{"modem":"","operation":"","revision":"","confirmation":"","ubus_rpc_session":""},
         "network_mode_status":{"modem":"","ubus_rpc_session":""},
@@ -71,7 +72,31 @@ pub fn authorize(bus: &dyn Bus, method: &str, args: &Value) -> Result<()> {
     if allowed["access"] != true {
         return Err(PanelError::new("METHOD_DENIED", 403));
     }
+    if method == "lock_schedule_save" && !schedule_access(bus, owner) {
+        return Err(PanelError::new("METHOD_DENIED", 403));
+    }
     Ok(())
+}
+fn schedule_access(bus: &dyn Bus, owner: &str) -> bool {
+    [
+        ("sios", "cellular"),
+        ("sios", "panel_read"),
+        ("sios", "panel_control"),
+        ("network-panel", "lock_status"),
+        ("network-panel", "lock_execute"),
+        ("network-panel", "control_result"),
+        ("network-panel", "lock_schedule_save"),
+    ]
+    .into_iter()
+    .all(|(object, function)| {
+        bus.call(
+            "session",
+            "access",
+            json!({"ubus_rpc_session":owner,"scope":"ubus","object":object,"function":function}),
+            Duration::from_secs(2),
+        )
+        .is_ok_and(|r| r["access"] == true)
+    })
 }
 fn envelope(result: Result<Value>) -> Value {
     match result {
@@ -201,6 +226,14 @@ pub fn cli() -> Result<()> {
     let result = authorize(&bus, &argv[1], &args).and_then(|()| match argv[1].as_str() {
         "service_status" => Ok(envelope(Ok(runtime()))),
         "service_control" => Ok(envelope(lifecycle(&args))),
+        "lock_status" => {
+            let mut body = args;
+            body["includeSchedule"] = json!(
+                Path::new(crate::radio_controls::weekly::READY).is_file()
+                    && schedule_access(&bus, body["ubus_rpc_session"].as_str().unwrap_or(""))
+            );
+            request("lock_status", body)
+        }
         method => request(method, args),
     });
     println!("{}", result.unwrap_or_else(|e| envelope(Err(e))));

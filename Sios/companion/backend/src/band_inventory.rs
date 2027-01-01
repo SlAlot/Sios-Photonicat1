@@ -5,17 +5,24 @@ static FACTS: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../docs/model-bands.json"))
         .unwrap_or_else(|_| json!({"profiles":[]}))
 });
+// Only explicit board pack aliases share inventory. Commands, capabilities and
+// readback are always selected by the real model, not the inventory key.
+static ALIASES: LazyLock<Value> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../docs/qmodem-profile-aliases.json"))
+        .unwrap_or(Value::Null)
+});
 pub fn presets(model: &str) -> Value {
     let key = crate::catalog::normalize(model);
     let key = crate::catalog::identify(&key)["model"]
         .as_str()
         .unwrap_or(&key)
         .to_owned();
+    let source = ALIASES.get(&key).and_then(Value::as_str).unwrap_or(&key);
     let rows: Vec<_> = FACTS["profiles"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|r| r["model"] == key)
+        .filter(|r| r["model"] == source)
         .collect();
     let bands = |field: &str| {
         let lists: Vec<_> = rows
@@ -44,6 +51,10 @@ pub fn presets(model: &str) -> Value {
     nr.sort_by_key(|v| v.as_u64());
     nr.dedup();
     let mut value = json!({"NR":nr,"NRSA":sa,"NRNSA":nsa,"LTE":bands("LTE"),"source":if rows.is_empty(){"unverified"}else{"reviewed-model-profile"},"model":key,"revision":FACTS["revision"],"transportProfiles":rows,"notHardwareVerified":true,"lockProtocolSupported":crate::lock_protocol::cell_supported(&key),"bandLockProtocolSupported":crate::lock_protocol::band_supported(&key),"scsRequired":crate::lock_protocol::scs_required(&key),"maxCells":crate::lock_protocol::max_cells(&key),"scsKHz":if crate::lock_protocol::cell_supported(&key) && crate::lock_protocol::scs_required(&key){json!([15,30,60,120,240])}else{json!([])}});
+    if source != key {
+        value["source"] = json!("qmodem-profile-alias");
+        value["inventoryModel"] = json!(source);
+    }
     if !supplement.is_empty() {
         value["source"] = json!("reviewed-model-supplement");
         value["supplement"] =

@@ -11,6 +11,8 @@ source = Path(sys.argv[1]).resolve()
 check = Path(__file__).with_name('check-profile.py')
 for name, expected in [
     ('usr/libexec/rpcd/sios', 'Staged executable differs'),
+    ('etc/sios/lock-schedule-v1', 'Missing or stale SWRT asset'),
+    ('lib/upgrade/keep.d/sios-lock-schedule', 'Missing or stale SWRT asset'),
     ('usr/libexec/sios-wifi-factory', 'Missing or stale SWRT asset'),
     ('www-sios/photonicat-1.png', 'Missing Photonicat topology render'),
     ('etc/rc.d/S98sios-ports', 'Missing or invalid service link'),
@@ -29,4 +31,4 @@ for name, expected in [
                                 text=True, capture_output=True)
         if result.returncode == 0 or expected not in result.stderr:
             sys.exit(f'Unexpected result for {name}: {result.stderr}')
-print('PASS rejected stale target binary, wireless script, topology image and missing startup link')
+print('PASS rejected stale target binary, lock scheduler assets, wireless script, topology image and missing startup link')

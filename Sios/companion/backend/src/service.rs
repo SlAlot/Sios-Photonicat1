@@ -41,6 +41,7 @@ pub struct NativeService {
     host: Option<Arc<crate::host_controls::HostControls>>,
     settings: Arc<Mutex<Value>>,
     settings_io: Option<Arc<dyn crate::host_controls::HostIo>>,
+    pub(crate) weekly: std::sync::OnceLock<Arc<crate::radio_controls::weekly::Scheduler>>,
     connection: Mutex<Value>,
 }
 impl NativeService {
@@ -306,7 +307,24 @@ impl NativeService {
                     c.execute(&key, &command, &nonce, &owner)
                 })
             }
+            "lock_schedule_save" => {
+                let owner = owner.ok_or_else(|| PanelError::new("SESSION_EXPIRED", 401))?;
+                let worker = self
+                    .weekly
+                    .get()
+                    .cloned()
+                    .ok_or_else(|| PanelError::new("FEATURE_NOT_READY", 501))?;
+                let payload = crate::boundary::decode_json(
+                    body["payload"].as_str().unwrap_or("").as_bytes(),
+                )?;
+                self.actions.submit(owner, move || worker.save(&payload))
+            }
             "lock_status" | "lock_prepare" | "lock_execute" => {
+                let weekly = self
+                    .weekly
+                    .get()
+                    .filter(|_| body["includeSchedule"] == true)
+                    .cloned();
                 let radio = self
                     .controls
                     .as_ref()
@@ -326,7 +344,13 @@ impl NativeService {
                 let job_owner = owner.clone();
                 self.actions
                     .submit(&job_owner, move || match mode.as_str() {
-                        "lock_status" => radio.read(&key, body["force"] == true),
+                        "lock_status" => {
+                            if let Some(worker) = weekly {
+                                worker.read(&key, body["force"] == true)
+                            } else {
+                                radio.read(&key, body["force"] == true)
+                            }
+                        }
                         "lock_prepare" => radio.prepare(&key, &operation, &owner),
                         _ => radio.execute(
                             &key,
@@ -583,6 +607,7 @@ impl NativeService {
             settings: Arc::new(Mutex::new(
                 json!({"interval":3,"allowUnsafeAt":false,"development":true}),
             )),
+            weekly: Default::default(),
             settings_io: None,
             connection: Mutex::new(json!({"mode":"unknown"})),
         })
@@ -642,6 +667,7 @@ impl NativeService {
             controls: Some(controls),
             host,
             settings: Arc::new(Mutex::new(settings)),
+            weekly: Default::default(),
             settings_io: io,
             connection: Mutex::new(json!({"mode":"unknown"})),
         }))
@@ -832,6 +858,10 @@ impl Handler for NativeService {
             return Ok(json!({"loggedOut":true}));
         }
         drop(sessions);
+        // The schedule is a Sios-only RPC, never an HTTP companion method.
+        if path == "/api/lock_schedule_save" || body.get("includeSchedule").is_some() {
+            return Err(PanelError::new("METHOD_DENIED", 403));
+        }
         self.authorized(path.strip_prefix("/api/").unwrap_or(""), body, Some(&owner))
     }
 }
@@ -916,7 +946,7 @@ fn run(requested_standalone: Option<bool>) -> Result<()> {
             independent
                 .map(|source| source as Arc<dyn crate::sms_runtime::SmsDevice>)
                 .or_else(|| {
-                    broker.map(|b| {
+                    broker.clone().map(|b| {
                         let fallback = Arc::new(crate::compat_sms::CompatSms::new(b.clone()));
                         Arc::new(crate::qmodem_sms::QmodemSms::new(
                             Arc::new(crate::qmodem_sms::NativeService::new(b)),
@@ -989,6 +1019,25 @@ fn run(requested_standalone: Option<bool>) -> Result<()> {
     let interrupt = signal_hook::flag::register(signal_hook::consts::SIGINT, stop.clone())
         .map_err(|_| failed())?;
     let control = crate::rpc::serve(service.clone(), stop.clone())?;
+    let _ = std::fs::remove_file(crate::radio_controls::weekly::READY);
+    let weekly = if qmodem
+        && broker.is_some()
+        && Path::new(crate::radio_controls::weekly::ENABLED).is_file()
+    {
+        service
+            .settings_io
+            .clone()
+            .zip(service.controls.as_ref())
+            .and_then(|(io, c)| {
+                let worker =
+                    crate::radio_controls::weekly::Scheduler::new(c.radio.clone(), io, bus.clone());
+                let handle = worker.start(stop.clone()).ok()?;
+                let _ = service.weekly.set(worker);
+                Some(handle)
+            })
+    } else {
+        None
+    };
     let sample_worker = {
         let sampler = sampler.clone();
         std::thread::spawn(move || sampler.run())
@@ -1002,6 +1051,9 @@ fn run(requested_standalone: Option<bool>) -> Result<()> {
     let result = http::serve(listener, lan, service, stop.clone());
     stop.store(true, Ordering::Relaxed);
     let _ = control.join();
+    if let Some(thread) = weekly {
+        let _ = thread.join();
+    }
     if !cleanup.actions.shutdown(Duration::from_secs(40)) {
         cleanup
             .sampler

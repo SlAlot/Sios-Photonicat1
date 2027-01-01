@@ -22,6 +22,9 @@ pub mod independent_at;
 pub mod lan;
 pub mod lan_ports;
 pub mod lock_protocol;
+#[cfg(unix)]
+#[path = "../../../core/lock_schedule.rs"]
+mod lock_schedule;
 pub mod luoye;
 pub mod luoye_info;
 pub mod modem_inventory;
@@ -154,6 +157,9 @@ impl PanelError {
             "SMS_SETTINGS_UNAVAILABLE" => "短信 IMS 配置尚未可靠读取，未执行修改",
             "SMS_SETTINGS_UNCONFIRMED" => "短信配置结果未确认，未自动重试；请重新读取状态",
             "AT_WRITE_DISABLED" => "请先在插件设置中保存开启允许配置型操作，每次修改仍需确认",
+            "LOCK_PLAN_CHANGED" => "定时设置已变化，请重新读取后再保存",
+            "LOCK_PLAN_INVALID" => "请检查定时规则、重复时段、频段和小区参数",
+            "LOCK_PLAN_STORAGE" => "定时设置存储不可用或容量不足，请检查配置并重新读取",
             "LOCK_BAND_UNSUPPORTED" => "所选频段不在此模组的已核验预设中，请重新读取选项",
             "LOCK_BAND_CELL_CONFLICT" => {
                 "此固件频段与小区共用配置，恢复频段可能解除小区；本次未写入，请先确认是否解除小区"

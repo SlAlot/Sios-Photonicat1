@@ -12,6 +12,8 @@ use std::{
 };
 mod network_mode;
 #[cfg(unix)]
+pub(crate) mod weekly;
+#[cfg(unix)]
 pub(crate) use network_mode::{QMODEM_MODES, qmodem_model, qmodem_params};
 struct Cached {
     signature: (String, String, Value),
@@ -411,7 +413,12 @@ impl RadioControls {
             return Err(error("LOCK_CHANGED", 409));
         }
         Self::validate_live(&row, operation, &state)?;
-        let commands = Self::commands(&row, operation, &state)?;
+        self.apply_locked(&row, operation, &state)
+    }
+    // Manual confirmations and due weekly rules use one serialized write and readback path.
+    fn apply_locked(&self, row: &Value, operation: &Value, state: &Value) -> Result<Value> {
+        let key = row["id"].as_str().ok_or_else(|| error("MODEM_CHANGED",409))?;
+        let commands = Self::commands(row, operation, state)?;
         self.writable()?;
         self.cache
             .lock()

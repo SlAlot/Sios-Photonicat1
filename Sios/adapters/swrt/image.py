@@ -6,6 +6,15 @@ def run(*args,**kwargs):
 def sha(path):
     with path.open('rb') as f:
         return hashlib.file_digest(f,'sha256').hexdigest()
+def schedule_acl(text):
+    acl=json.loads(text)
+    methods=acl['luci-app-network-panel']['write']['ubus']['network-panel']
+    if 'lock_execute' not in methods:
+        raise ValueError('missing native lock control')
+    if 'lock_schedule_save' not in methods:
+        methods.append('lock_schedule_save')
+    return json.dumps(acl,ensure_ascii=False,indent=2)+'\n'
+
 def patch(root,out,engine):
     def save(relative,text):
         p=out/relative
@@ -30,16 +39,21 @@ def patch(root,out,engine):
     run('sh','-n',out/'usr/libexec/swrt-upgrade')
     f='usr/share/qmodem/modem_support.json'
     models=json.loads((root/f).read_text())
+    aliases=json.loads((Path(__file__).resolve().parents[2]/'companion/docs/qmodem-profile-aliases.json').read_text())
     for bus in ['usb','pcie']:
         entries=models['modem_support'][bus]
-        ref=entries.get('rm551-gl') or entries['rm551e-gl']
-        assert ref['manufacturer']=='quectel' and ref['platform']=='qualcomm' and ref['data_interface']==bus
-        entries['rm550v-gl']=ref.copy()
+        for model,source in aliases.items():
+            ref=entries[source]
+            assert ref['manufacturer']=='quectel' and ref['platform']=='qualcomm' and ref['data_interface']==bus
+            if model in entries and entries[model]!=ref:
+                raise ValueError('Recheck native QModem profile before applying a compatibility alias')
+            entries[model]=ref.copy()
     save(f,json.dumps(models,ensure_ascii=False,indent=4)+'\n')
     change('usr/share/qmodem/modem_dial.sh',qmodem.dial)
     run('sh','-n',out/'usr/share/qmodem/modem_dial.sh')
     (out/'etc/sios').mkdir(parents=True,exist_ok=True)
     (out/'etc/sios/qmodem-sample-v1').write_text('1\n')
+    change('usr/share/rpcd/acl.d/network-panel.json',schedule_acl)
     change('etc/init.d/qmodem_network',qmodem.network)
     change('www/luci-static/resources/view/wlmb-server/index-v1_1_6_release.js',qmodem.panel_js)
     from radios import wireless,remove_section
