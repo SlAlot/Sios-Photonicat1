@@ -1,5 +1,7 @@
 # AI 通用设备接入硬性验收
 
+根据[跨设备回归检查](ADAPTER-REGRESSION.md)记录能力缺失、只读、过期、保存冲突与回读结果，区分离线验证和实机验收。
+
 每个新设备先交一份差异表，再逐功能实现。沿用 [设备接入](DEVICE-PORT.md)、[原生底层](NATIVE-PLATFORM.md) 和 [多线路](NATIVE-MULTIWAN.md)。本页补充运行证据。任何示例 profile 都只代表目标要求。不得由文件名、SoC、单一队列数量或参考设备的测试推导支持。
 
 ## 初次接入与复现
@@ -85,3 +87,15 @@ SWRT 目标必须在 profile 中声明 swrt 为 true，并传入 --swrt。工具
 ```
 
 回退时撤销本次受管改动、恢复匹配版本的引擎、服务、依赖和前端，核对管理地址、LuCI、拨号、路由及原有业务。未经明确授权不得上线、刷写、发版或操作用户配置。
+
+## 短信编辑器
+
+使用 Playwright 运行 python tools/test-sms-editor.py，只使用本地模拟数据。桌面端从 768 px 起使用模态框，窄屏使用原详情页。调整窗口宽度时保留草稿。确认发送前不得调用发送接口，取消或失败后保留正文，成功后检查发件箱。适配器仍须按实际能力开放收发与转发。模拟回归不能替代经授权的实卡收发及转发到达验证。
+
+## 隔离回归与设备验收的边界
+
+按 [隔离 OpenWrt 回归](../companion/README.md#隔离-openwrt-回归) 分开记录 Linux 的 disk_restart 和来宾的四项测试。默认 cargo test 跳过这些用例。确认每个测试名和通过数，零用例退出不计通过。
+
+在隔离来宾用 ubus session 登录后检查 sios 的 capabilities、overview、system_time、device_identity、wired、wireless 和 logout。检查响应中的 ok 和 data，不能只检查进程退出码。无 WAN 时 capabilities 应排除 wired，直接调用应报 unavailable。双口存在 network.interface.wan 时应返回真实状态。无 AP 时不得声明无线频段。注销后用原会话调用 overview 必须失败。不要保存令牌。
+
+记录模拟的无线能力。虚拟机不能证明真实无线连接、短信投递、PPE 计量、多 WAN 分流或基带定时锁定生效。继续按 [适配回归](ADAPTER-REGRESSION.md) 和目标设备要求分别验收。

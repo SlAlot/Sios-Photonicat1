@@ -1,5 +1,5 @@
 # Sios · 光影猫一代
-本地集成测试参见 [光影猫加速、终端识别及验收](Sios/docs/SWRT.md#光影猫一代本地集成测试--66a2ecb)。下方下载链接仍指向已发布版本。
+本地集成测试参见 [光影猫加速、终端识别及验收](Sios/docs/SWRT.md#光影猫一代本地集成测试--960a292)。下方下载链接仍指向已发布版本。
 
 
 [下载 Sios-1.1.6](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v1.1.6) · [SWRT 兼容升级](https://github.com/SlAlot/ImmortalWrt_Photonicat1/releases/tag/v2.6) · [历史固件](https://github.com/SlAlot/Sios-Photonicat1/releases/tag/v2.3)

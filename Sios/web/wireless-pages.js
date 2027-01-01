@@ -101,6 +101,10 @@ function radioControls(saved, options, {title='信道与标准',ehtOnly=()=>fals
       : savedInvalid ? '保存的频宽或信道在当前地区不可用。请先确认并应用所选组合，再启用 6 GHz。'
       : runtime?.channel && runtime?.width ? `当前运行：信道 ${runtime.channel} · ${runtime.width} MHz`
       : '';
+    if (available && saved?.band==='2g' && /40$/.test(saved.mode) && Number(runtime?.width)===20)
+      message.textContent += '。已设置 40 MHz，当前仅使用 20 MHz。附近网络重叠时可能自动降宽。';
+    if (available && initial(saved).channel==='auto' && runtime?.channel)
+      message.textContent += ' 自动选信道在无线启动时执行。';
     message.hidden = !message.textContent;
   }
   function adopt(values) {
@@ -687,7 +691,8 @@ function bandGroupPage(initial) {
     keyRow.hidden = passwordless;
     key.disabled = split || passwordless || working;
     key.required = !key.disabled && (!current?.band_group || encryption.value !== current.security);
-    key.placeholder = key.required ? '8 至 63 字节' : '留空沿用当前密码';
+    key.placeholder = key.required ? '8 至 63 字节' :
+      current?.has_key ? '已设置密码，留空沿用' : '留空沿用当前密码';
     sharedState.textContent = blocked?.length
       ? '请先启用这些主网络并退出中继占用 · '+blocked.map(band=>bandLabels[band]).join('、')
       : split && current?.band_group ? '应用后恢复合并前各频段的设置。'
@@ -760,7 +765,25 @@ function bandGroupPage(initial) {
         if (await configure('wifi',payload,primary()?.config_revision,status)) {
           reloadAfterSave = load;
           try {
-            if (page.updateWireless(await readBand(call)) === false) throw new Error();
+            const verify = fresh => {
+              if (!Array.isArray(fresh?.profiles) || !fresh.profiles.length) return false;
+              if (payload.band_group==='split') return !activeGroup(fresh.profiles) &&
+                rows.filter(row=>row.band_group || row.paired).every(old=>fresh.profiles.some(row=>
+                  row.section===old.section && row.band===old.band && !row.paired));
+              if (!payload.band_group) return true;
+              return selectionFor(payload.band_group).every(band=>fresh.profiles.some(row=>
+                row.band===band && row.band_group===payload.band_group && row.ssid===payload.ssid &&
+                row.security===payload.security && (['none','owe'].includes(row.security) ||
+                row.has_key===true || (!Object.hasOwn(row,'has_key') && !payload.key))));
+            };
+            let tries=0;
+            const fresh=await reconnect(()=>readBand(call),{accept:value=>verify(value)||++tries>=3});
+            if (!verify(fresh)) {
+              status.textContent='尚未确认所有频段的配置和加密状态，请重新读取设置后核对。';
+              reread.hidden=false;
+              return;
+            }
+            if (page.updateWireless(fresh) === false) throw new Error();
           } catch {
             if (reloadAfterSave) {
               reloadStatus.textContent = '设置已写入，正在等待最新无线读数。';
@@ -775,15 +798,28 @@ function bandGroupPage(initial) {
   groupForm.refreshAvailability = mloForm.refreshAvailability = update;
   ssid.addEventListener('input',()=> { groupNameEdited = true; });
   mloSsid.addEventListener('input',()=> { mloNameEdited = true; });
+  // A new group must not inherit an open primary network silently.
+  mode.addEventListener('change',()=>{
+    if (mode.value==='dual' && !activeGroup(rows) && ['none','owe'].includes(encryption.value))
+      encryption.value='sae-mixed';
+    update();
+  });
+  encryption.addEventListener('change',update);
   groupForm.addEventListener('input',update);
   mloForm.addEventListener('input',update);
   groupForm.addEventListener('submit',event=>{
     event.preventDefault();
+    const open = ['none','owe'].includes(encryption.value);
+    if (mode.value !== 'split' && !open) {
+      const errors = wifiInputErrors({ssid:ssid.value,key:key.value,security:encryption.value,
+        previousSecurity:activeGroup(rows) && primary()?.security});
+      if (errors.key || errors.ssid) { sharedStatus.textContent=errors.key || errors.ssid; return; }
+    }
     const payload = mode.value === 'split' ? {band_group:'split'} :
-      {band_group:mode.value,ssid:ssid.value,security:encryption.value,key:key.disabled?'':key.value};
+      {band_group:mode.value,ssid:ssid.value,security:encryption.value,key:open?'':key.value};
     const requests = groupEditors.requests(selectionFor(mode.value));
     if (requests.length) payload.radios = requests;
-    void submit(applyGroup,sharedStatus,payload,loadGroup,'应用多频合一','主网络将按所选模式广播，无线连接可能短暂中断。');
+    void submit(applyGroup,sharedStatus,payload,loadGroup,'应用多频合一',open && mode.value!=='split' ? '所选网络将允许无需密码连接。确认继续？' : '主网络将按所选模式广播，无线连接可能短暂中断。');
   });
   mloForm.addEventListener('submit',event=>{
     event.preventDefault();
@@ -1020,7 +1056,25 @@ function wifiForm(row, peer, source, bandEditor) {
           revision=current.config_revision;
         }
         if(await configure(powerOnly?'wifi_power':'wifi',payload,revision,status)) {
-          const fresh=await reconnect(read,{waiting:()=>{status.textContent='等待重新读取无线状态；不会重复提交。';}});
+          const profilesOf = result => bandEditor ? result?.profiles : result;
+          const matches = rows => {
+            if (!Array.isArray(rows)) return false;
+            const next = rows.find(v=>v.section===row.section);
+            const other = peer ? rows.find(v=>v.section===peer.section) : null;
+            if (!next || next.band!==row.band || !!next.paired!==!!row.paired ||
+                (next.band_group||'')!==(row.band_group||'') ||
+                next.ssid!==submitted.ssid || next.security!==submitted.security ||
+                peer && (!other?.paired || other.band!==peer.band ||
+                  other.ssid!==submitted.ssid || other.security!==submitted.security)) return false;
+            return visibility.every(v=>(v.name==='broadcast'?next:other)?.broadcast===submitted[v.name]) &&
+              (!('enabled' in submitted) || chosen(next,other)?.enabled===submitted.enabled);
+          };
+          // A wireless reload can return the preceding snapshot. Retry reads only.
+          let stale = 0;
+          const fresh = await reconnect(read,{
+            accept:result=>powerOnly || matches(profilesOf(result)) || ++stale >= 3,
+            waiting:()=>{status.textContent='等待重新读取无线状态；不会重复提交。';}
+          });
           if(!fresh){status.textContent='配置已写入，运行状态暂不可用，请恢复连接后检查。';return;}
           const rows = bandEditor ? fresh.profiles : fresh;
           const next=rows.find(v=>v.section===row.section),other=peer?rows.find(v=>v.section===peer.section):null;
@@ -1039,7 +1093,7 @@ function wifiForm(row, peer, source, bandEditor) {
               return;
             }
           }
-          if(!next||peer&&!other||!!next.paired!==!!row.paired||next.ssid!==submitted.ssid||next.security!==submitted.security||peer&&(other.ssid!==submitted.ssid||other.security!==submitted.security)||visibility.some(v=>(v.name==='broadcast'?next:other)?.broadcast!==submitted[v.name])
+          if(!next||peer&&!other||(!powerOnly && !matches(rows))||!!next.paired!==!!row.paired||next.ssid!==submitted.ssid||next.security!==submitted.security||peer&&(other.ssid!==submitted.ssid||other.security!==submitted.security)||visibility.some(v=>(v.name==='broadcast'?next:other)?.broadcast!==submitted[v.name])
             || 'enabled' in submitted && profile.enabled !== submitted.enabled){
             unavailable=true;form.refreshAvailability();status.textContent='配置回读与提交内容不一致。请返回无线列表核对。';return;
           }

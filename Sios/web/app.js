@@ -27,7 +27,7 @@ import { reconnect } from './recovery.js';
 import {configuration} from './configuration.js';
 import {clearOperationNotices,operationNotice} from './operation-notice.js';
 import {routerPages} from './router-pages.js';
-import {smsPage} from './sms.js';
+import {smsPage} from './sms.js?v=1.1.6.14';
 import {enhanceControls,closePicker} from './controls.js';
 import {directorySearch} from './settings-search.js';
 import {devicePages} from './devices.js';
@@ -867,6 +867,7 @@ function trafficOverview(usage,plot = el('div',{'data-reading-key':'traffic-plot
     el('span',{},label),el('span',{},bytes(total==null?null:usage?.[key])));
   const warning=!usage?'用量暂不可用':[
     usage.stale?'采集暂时中断':usage.observed===false?'当前无默认上网接口':'',
+    usage.partialSample?'出口状态变化，本次速率暂不可用':'',
     usage.todayPartial||usage.monthPartial?'升级前的用量仅计入总量':'',
     usage.persistenceOk===false?'累计数据尚未保存':''
   ].filter(Boolean).join(' · ');
@@ -1243,8 +1244,157 @@ function findLockCell(radio,key,fromServing) {
     ?radio.serving.find(cell=>cell && !cell.stale && cell.role!=='neighbor' && neighborKey(cell)===key):null;
 }
 
+function lockSchedule(modem,context,capabilities) {
+  const list=el('div'), editor=el('div'), status=outlet(), last=hint('');
+  const week=[...'一二三四五六日'];
+  const add=button('添加定时',()=>edit(),{primary:true});
+  const toolbar=el('div',{class:'plan-row'},el('div',{},el('strong',{},'定时任务'),hint('按设备本地时间执行，错过不补执行。')),add);
+  const card=el('div',{class:'group lock-plan'},toolbar,list,editor,last,status);
+  const node=lockSection('定时锁定',card);
+  node.hidden=true;
+  let rules=[],state;
+  const repeat=days=>({'1234567':'每天','12345':'周一至周五','67':'周末'}[days] || '周'+[...days].map(d=>week[Number(d)-1]).join('、'));
+  const describe=op=>op.mode==='automatic'?'恢复自动选网':
+    (op.rat==='NR_NSA'?'5G NSA':ratNames[op.rat] || op.rat)+(op.mode==='band'?' 锁频 · ':' 锁小区 · ')+
+    op.entries.map(e=>op.mode==='band'?bandLabel(op.rat,e.band):
+      'PCI '+e.pci+' · '+e.arfcn+(e.band?' · '+bandLabel(op.rat,e.band):'')).join(' / ');
+  const title=r=>r.time+' · '+repeat(r.days)+' · '+describe(r.operation);
+  function save(control,next,summary) {
+    const previous=rules;
+    if(!node.isConnected || !feature('lock_schedule') || !supports('panel_control'))return;
+    if(next.length>16) {status.textContent='最多保存 16 条任务，恢复自动选网也占一条。';return;}
+    for(const [i,r] of next.entries()) {
+      if(r.enabled && next.slice(0,i).some(a=>a.enabled && a.time===r.time && [...a.days].some(d=>r.days.includes(d)))) {
+        status.textContent=r.time+' 已有任务在同一天执行，请调整时间或重复日期。';return;
+      }
+    }
+    apply(control,status,async()=>{
+      if(!await confirm('确认修改定时锁定',summary+'。保存不会立即改变网络。执行时会重新拨号，目标不可用时可能持续断网。','确认保存',false,status)) return;
+      const same=(a,b)=>a===b || (a && b && typeof a==='object' && typeof b==='object' &&
+        Array.isArray(a)===Array.isArray(b) && Object.keys(a).length===Object.keys(b).length &&
+        Object.keys(a).every(k=>Object.hasOwn(b,k) && same(a[k],b[k])));
+      const before=await readLockState(modem,true);
+      if(!control.isConnected || before?.errors?.length || before?.stale || previous!==rules || !same(before.lockSchedule,previous))
+        throw new Error('定时配置已经变化，请重新读取后再保存。');
+      const receipt=await panelControl('lock_schedule_save',{modem,previous,rules:next});
+      if(receipt?.job) await panelJob(receipt);
+      const after=await readLockState(modem,true);
+      if(after?.errors?.length || after?.stale || !same(after.lockSchedule,next)) throw new Error('未确认保存结果，请重新读取，不要重复提交。');
+      render(after.lockSchedule);
+      status.textContent='已保存，当前网络保持不变。';
+    });
+  }
+  function close() {
+    editor.replaceChildren();toolbar.hidden=list.hidden=false;status.textContent='';
+  }
+  function edit(i=-1) {
+    const rule=rules[i], op=rule?.operation;
+    const options={};
+    for(const [mode,rows,allowed] of [['band',state.bandGroups||state.groups,capabilities.lockBand],['cell',state.groups,capabilities.lockCell]]) {
+      if(allowed) for(const rat of ['NR','LTE','NR_NSA']) {
+        if(Number.isInteger(rows?.[rat]?.mode) && !(mode==='cell' && rat==='NR_NSA'))
+          options[mode+'-'+rat]=(rat==='NR_NSA'?'5G NSA':ratNames[rat])+(mode==='band'?' 锁频':' 锁小区');
+      }
+    }
+    options.automatic='恢复自动选网';
+    const initial=op?(op.mode==='automatic'?'automatic':op.mode+'-'+op.rat):Object.keys(options)[0];
+    if(!options[initial]) {status.textContent='当前设备未返回此目标的能力，请重新读取。';return;}
+    const action=select('action',options,initial);
+    const target=el('div',{class:'plan-target'});
+    const clock=el('input',{type:'time',required:true,value:rule?.time || '22:00'});
+    const end=el('input',{type:'time',required:true,value:'07:00'});
+    const restore=select('restore',{off:'不自动恢复',on:'指定恢复时间'},'off');
+    const endRow=field('恢复时间',end), restoreRow=field('自动恢复',restore);
+    const note=hint('');
+    const preset=select('repeat',{daily:'每天',weekdays:'周一至周五',weekend:'周末',custom:'自定义'},({'1234567':'daily','12345':'weekdays','67':'weekend'}[rule?.days || '1234567'] || 'custom'));
+    const days=week.map((_,j)=>el('input',{type:'checkbox',checked:(rule?.days||'1234567').includes(String(j+1))}));
+    const custom=el('div',{class:'plan-days',role:'group','aria-label':'每周执行日'},days.map((d,j)=>el('label',{},d,'周'+week[j])));
+    const drafts=new Map();
+    function update() {
+      const auto=action.value==='automatic';
+      restoreRow.hidden=auto || !!rule;
+      endRow.hidden=restoreRow.hidden || restore.value!=='on';
+      custom.hidden=preset.value!=='custom';
+      note.textContent=auto?'将解除频段和小区限制，恢复自动选网。':
+        endRow.hidden?'锁定后保持到下次修改。停用或删除任务不会解锁。':
+        '将同时保存两条独立任务，'+(end.value<clock.value?'次日':'当天')+' '+end.value+' 解除所有频段和小区限制。';
+    }
+    function change() {
+      const [mode,rat]=action.value.split('-');
+      target.replaceChildren();
+      if(rat) {
+        if(!drafts.has(action.value)) {
+          const group={...(mode==='band'?(state.bandGroups||state.groups):state.groups)[rat],mode:mode==='band'?3:2,entries:initial===action.value?op?.entries||[]:[]};
+          const form=mode==='band'?bandLockForm(rat,group,state):cellLockForm(rat,group,state,context);
+          form.querySelector('.form-buttons').remove();
+          form.addEventListener('submit',e=>e.preventDefault());
+          drafts.set(action.value,form);
+        }
+        target.append(drafts.get(action.value));
+      }
+      update();
+    }
+    action.onchange=change;
+    for(const input of [clock,end,restore,preset]) input.oninput=input.onchange=update;
+    const submit=button('保存定时设置',()=>{
+      if(!clock.reportValidity() || (!endRow.hidden && !end.reportValidity())) return;
+      const selected=preset.value==='custom'?days.map((d,j)=>d.checked?String(j+1):'').join(''):({daily:'1234567',weekdays:'12345',weekend:'67'})[preset.value];
+      if(!selected) {status.textContent='请至少选择一天。';return;}
+      let operation={mode:'automatic'};
+      const form=target.firstElementChild;
+      if(form) {
+        if(!form.reportValidity()) return;
+        try {operation=form.operation(false);} catch(error) {status.textContent=error.message;return;}
+        if(!operation) {status.textContent='请选择频段或填写小区。';return;}
+      }
+      const next=rules.slice();
+      const item={operation,enabled:rule?.enabled??true,time:clock.value,days:selected};
+      next[rule?i:next.length]=item;
+      let summary=title(item);
+      if(!endRow.hidden) {
+        if(end.value===clock.value){status.textContent='恢复时间不能与锁定时间相同。';return;}
+        const shifted=end.value<clock.value?[...selected].map(d=>Number(d)%7+1).sort().join(''):selected;
+        const reset={operation:{mode:'automatic'},enabled:true,time:end.value,days:shifted};
+        next.push(reset);summary+='；'+title(reset);
+      }
+      save(submit,next,summary);
+    },{primary:true});
+    close();toolbar.hidden=list.hidden=true;
+    editor.replaceChildren(el('strong',{},rule?'编辑定时任务':'添加定时任务'),
+      el('div',{class:'panel-light-schedule'},field('执行操作',action),target,
+        el('div',{class:'panel-light-schedule-fields'},field('执行时间',clock),field('重复',preset)),custom,
+        el('div',{class:'panel-light-schedule-fields'},restoreRow,endRow),note),
+      el('div',{class:'form-buttons'},button('取消',close),submit));
+    change();action.focus({preventScroll:true});editor.scrollIntoView({block:'nearest'});
+  }
+  function render(rows) {
+    rules=rows;close();add.disabled=rows.length>=16;
+    list.replaceChildren(...rows.map((r,i)=>({r,i})).sort((a,b)=>a.r.time.localeCompare(b.r.time)).map(({r,i})=>{
+      const toggle=el('button',{type:'button',class:'ios-switch',role:'switch','aria-label':title(r),'aria-checked':String(r.enabled),
+        onclick:e=>save(e.currentTarget,rules.map(x=>x===r?{...r,enabled:!r.enabled}:x),(r.enabled?'停用 ':'启用 ')+title(r))},
+        el('span',{class:'switch-track','aria-hidden':'true'},el('span')));
+      return el('div',{class:'plan-row'},el('div',{class:'plan-copy'},el('strong',{},r.time),el('span',{},describe(r.operation)),hint(repeat(r.days)+(r.enabled?'':' · 已停用'))),
+        el('div',{class:'form-buttons'},button('编辑',()=>edit(i)),button('删除',e=>save(e.currentTarget,rules.filter(x=>x!==r),'删除 '+title(r)),{danger:true}),toggle));
+    }));
+    if(rows.length) list.append(hint('停用或删除任务不会解锁。重启后按「重启后保持锁定」设置处理。'));
+  }
+  return {node,editing:()=>editor.childElementCount>0,update(fresh){
+    state=fresh;
+    node.hidden=!!state.errors?.length || !!state.stale || !feature('lock_schedule') || !supports('panel_read') || !supports('panel_control') || !Array.isArray(state.lockSchedule) ||
+      state.lockSchedule.length>16 || state.lockSchedule.some(r=>typeof r?.time!=='string' ||
+        typeof r.days!=='string' || typeof r.enabled!=='boolean' ||
+        (r.operation?.mode!=='automatic' && (!Array.isArray(r.operation?.entries) || r.operation.entries.some(e=>!e))));
+    if(node.hidden) {close();return;}
+    const result=state.lockScheduleResult;
+    last.textContent=result?'最近执行 · '+String(result.slot || "").split(' ').filter((_,i)=>i!==1).join(' ')+' · '+result.status:'';
+    last.hidden=!result;
+    render(state.lockSchedule);
+  }};
+}
+
 function lockTools(context, capabilities, targetKey = null, fromServing = false) {
   const modem = context.value.modem;
+  const schedule=lockSchedule(modem,context,capabilities);
   const status = outlet(), settingsNotice=operationNotice();
   const retention=lockRetention();
   const groups = el('div',{class:'lock-groups'});
@@ -1290,10 +1440,11 @@ function lockTools(context, capabilities, targetKey = null, fromServing = false)
     loaded = true;
     lastLockState=state;
     retention.update(state);
+    if (!targetKey) schedule.update(state);
     drafts.clear();
   };
   const load = async () => {
-    if (drafts.size && !await confirm('重新读取锁定配置','尚未保存的锁频或小区修改将被丢弃。','重新读取',false,status)) {
+    if ((drafts.size || schedule.editing()) && !await confirm('重新读取锁定配置','尚未保存的锁频或小区修改将被丢弃。','重新读取',false,status)) {
       status.textContent='已保留修改。';return false;
     }
     const wasInert=groups.inert;
@@ -1319,12 +1470,12 @@ function lockTools(context, capabilities, targetKey = null, fromServing = false)
       let pending=unlockOperations(before,capabilities,lastLockState || before);
       if (!pending.length) {
         const note='当前频段和小区已为自动选择。';
-        if (drafts.size) status.textContent=note;
+        if ((drafts.size || schedule.editing())) status.textContent=note;
         else paint(before,note);
         return;
       }
       const warning='将清除当前模组的频段和小区锁定，恢复自动选择。操作期间蜂窝连接可能短暂中断。'+
-        (drafts.size?' 未保存的修改将丢弃。':'');
+        ((drafts.size || schedule.editing())?' 未保存的修改将丢弃。':'');
       if (!await confirm('一键解锁',warning,'确认全部解锁',false,status)) {
         status.textContent='已取消。';
         return;
@@ -1382,7 +1533,7 @@ function lockTools(context, capabilities, targetKey = null, fromServing = false)
         groups.inert = true;
         const args = {modem,operation};
         const prepared = await runPanel('lock_prepare',args);
-        const otherDrafts=[...drafts].some(draft=>draft!==form);
+        const otherDrafts=schedule.editing() || [...drafts].some(draft=>draft!==form);
         const warning=(prepared.warning || '变更锁定配置可能短暂影响蜂窝连接。')+
           (!clear && form.replacesMultiple?' 保存后将只保留本次填写的小区。':'')+
           (otherDrafts?' 应用后将重新读取配置，其他卡片未保存的修改会被清除。':'');
@@ -1417,7 +1568,7 @@ function lockTools(context, capabilities, targetKey = null, fromServing = false)
       }
     });
   });
-  const screen = settingsPage(el('div',{class:'lock-toolbar'},status,el('div',{class:'lock-toolbar-actions'},retention.node,unlock,read)),groups);
+  const screen = settingsPage(el('div',{class:'lock-toolbar'},status,el('div',{class:'lock-toolbar-actions'},retention.node,unlock,read)),groups,schedule.node);
   screen.classList.add('lock-workspace');
   screen.dataset.operation = 'locks:'+modem;
   screen.refreshAvailability = ()=>{unlock.disabled=!loaded || groups.inert;};
@@ -1684,7 +1835,7 @@ function physicalPortReadings(data) {
     const shared = (port.name === 'wan'||port.name===data.uplink?.wan_device) && (data.uplink?.port_mode || /wan\s*\/\s*lan/i.test(port.label || ''));
     const configured = data.uplink?.port_mode;
     const role = data.uplink?.role;
-    const title = shared ? 'WAN/LAN' : port.label || port.name;
+    const title = shared ? '可配置网口' : port.label || port.name;
     const note = !shared ? (port.iptv?'IPTV 专口':port.lan_vlan?'端口 VLAN':null) : configured === 'auto'
       ? '自动识别'+(['wan','lan'].includes(role) ? ' · '+role.toUpperCase() : ' · 待识别')
       : ['wan','lan'].includes(configured) ? '已设置 '+configured.toUpperCase()+
@@ -2020,10 +2171,7 @@ function releaseNavigationState(selected=pageKey||key()) {
 }
 
 function setupFrame(content) {
-  const frame=el('main',{id:'main',class:'onboarding-shell',tabindex:'-1'},
-    el('header',{class:'onboarding-header'},el('div',{class:'onboarding-header-inner'},el('span',{},'Sios · 网络面板'),
-      el('div',{class:'onboarding-tools'},el('span',{},'首次设置'),themePicker()))),
-    content);
+  const frame=el('main',{id:'main',class:'onboarding-shell',tabindex:'-1'}, content);
   frame.dispose=()=>content.dispose?.();
   return frame;
 }

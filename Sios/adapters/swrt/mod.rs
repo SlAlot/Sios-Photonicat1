@@ -436,6 +436,27 @@ pub fn discover(profile: &mut Value, allowed: &[&str]) {
     profile["methods"] = json!(methods);
     profile["kinds"] = json!(kinds);
 }
+// The WAN dashboard has the same grant as the traffic feature. Cellular
+// limits belong to the separate quota reader, never to the aggregate ledger.
+fn filter_traffic(v: &mut Value, allowed: bool) {
+    let Some(system) = v["system"].as_object_mut() else { return };
+    if !allowed {
+        system.remove("traffic");
+        system.remove("rates");
+    } else if let Some(traffic) = system.get_mut("traffic").and_then(Value::as_object_mut) {
+        traffic.remove("quota");
+    }
+}
+
+#[test]
+fn dashboard_meter_respects_capabilities() {
+    let mut v = json!({"system":{"uptime":5,"traffic":{"quota":{},"todayBytes":12},"rates":{}}});
+    filter_traffic(&mut v, true);
+    assert_eq!(v["system"]["traffic"], json!({"todayBytes":12}));
+    filter_traffic(&mut v, false);
+    assert_eq!(v["system"], json!({"uptime":5}));
+}
+
 pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) -> Result<Value> {
     match m {
         "overview" => {
@@ -445,6 +466,7 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
             } else {engine(m, args, token).or_else(|_| crate::device::handle(m, args, &can))?};
             v["version"]=json!(env!("CARGO_PKG_VERSION"));
             v["firmware_version"]=json!(concat!("Sios-",env!("CARGO_PKG_VERSION")));
+            filter_traffic(&mut v, can("client_access"));
             if !can("wired") {
                 v["wan"] = Value::Null;
                 v["uplink"] = Value::Null
@@ -552,7 +574,7 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
         }
         "cellular_quota_save" if !can("cellular") => return Err(unsupported()),
         "modem_profile" => return Err(Error::new("unsupported", "请通过配置任务更新拨号参数。")),
-        "panel_control" if args["method"] == "configure" => return Err(unsupported()),
+        "panel_control" if matches!(args["method"].as_str(),Some("configure" | "lock_schedule_save")) => return Err(unsupported()),
         _ => {}
     }
     if !equipment(m) {
@@ -571,6 +593,8 @@ pub fn handle(m: &str, args: &Value, token: &str, can: impl Fn(&str) -> bool) ->
             v["allowed"] = json!(v["eligible"] == true && matches!(v["filesystem"].as_str(),Some("ext4" | "squashfs")));
             v["online"] = json!(v["eligible"] == true);
             v["max_bytes"] = json!(402653184);
+        }
+        if m == "ota_status" {
             v["bootId"] = json!(
                 fs::read_to_string("/proc/sys/kernel/random/boot_id")
                     .ok()

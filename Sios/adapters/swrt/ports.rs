@@ -126,6 +126,10 @@ pub fn uplink() -> Result<Value> {
     let mode =
         crate::platform::uci("swrt_uplink", "main", Some("port_mode")).ok_or_else(unavailable)?;
     let carrier = |p: &str| {
+        let flags = std::fs::read_to_string(format!("/sys/class/net/{p}/flags")).ok()?;
+        if u32::from_str_radix(flags.trim().strip_prefix("0x")?, 16).ok()? & 1 == 0 {
+            return None;
+        }
         std::fs::read_to_string(format!("/sys/class/net/{p}/carrier"))
             .ok()
             .and_then(|v| match v.trim() {

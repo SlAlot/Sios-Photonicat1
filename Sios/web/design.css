@@ -34,7 +34,7 @@ body { font-size:.875rem; }
 .header-inner > .mobile-title { display:block;visibility:hidden;grid-column:2;grid-row:1;text-align:start;font-size:.875rem;font-weight:600;color:var(--secondary); }
 .header-inner > .header-tools { grid-column:3;grid-row:1; }
 .header-inner > .mobile-back { display:none; }
-:is(.header-tools,.onboarding-tools) .header-tool {
+.header-tools .header-tool {
   display:grid; place-items:center; position:relative;
   inline-size:44px; block-size:44px; padding:0; border:0; border-radius:50%;
   background:transparent; box-shadow:none; color:var(--ink); cursor:pointer; transition-property:color;
@@ -50,7 +50,7 @@ body { font-size:.875rem; }
 .header-menu > .menu-body { gap:3px; padding:7px; min-inline-size:11rem; }
 .header-menu > .menu-body .btn { gap:9px; }
 @media (hover:hover) {
-  :is(.header-tools,.onboarding-tools) .header-tool:not(:disabled):hover { background:transparent; color:var(--accent); }
+  .header-tools .header-tool:not(:disabled):hover { background:transparent; color:var(--accent); }
   .header-menu > .menu-body .btn:not([aria-pressed="true"]):hover { background:var(--field); }
 }
 @media (forced-colors:active) {

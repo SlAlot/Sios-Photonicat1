@@ -363,8 +363,10 @@ export function pluginPage(details, route, deps) {
   screen.classList.add('plugin-page');
   const status=el('p',{class:'hint',role:'status'},'正在打开插件设置…');
   const frame=el('iframe',{class:'plugin-frame',title,hidden:true,
-    sandbox:'allow-scripts allow-same-origin allow-forms allow-downloads allow-modals'});
+    sandbox:'allow-scripts allow-same-origin allow-forms allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox'});
   const routes=el('div',{class:'package-tabs plugin-tabs',role:'group','aria-label':'插件设置页面'});
+  // LuCI supplies its own translation catalog inside the frame.
+  routes.hidden=true;
   let epoch=0, disposed=false, observer;
   const shade=()=>{
     const doc=frame.contentDocument;
@@ -392,22 +394,27 @@ export function pluginPage(details, route, deps) {
       return;
     }
     const stylesheet=el('link',{rel:'stylesheet',href:'/plugin-frame.css?v=2'});
-    doc.head.append(stylesheet);
-    stylesheet.addEventListener('load',()=>{
+    const reveal=()=>{
       if(disposed||doc!==frame.contentDocument)return;
+      const translate=frame.contentWindow?._;
+      for(const node of routes.children){
+        const label=node.dataset.title;
+        try { node.textContent=typeof translate==='function' ? translate(label)||label : label; }
+        catch { node.textContent=label; }
+      }
+      routes.hidden=routes.children.length<2;
       status.hidden=true;frame.hidden=false;
       shade();
-      const translate=frame.contentWindow?._;
-      if(typeof translate==='function'){
-        for(const node of routes.children)node.textContent=translate(node.dataset.title) || node.dataset.title;
-      }
       observer?.disconnect();
       observer=new ResizeObserver(()=>{
         const height=Math.max(360,Math.ceil(doc.body.getBoundingClientRect().height));
         frame.style.height=Math.min(height+18,1100)+'px';
       });
       observer.observe(doc.body);
-    },{once:true});
+    };
+    stylesheet.addEventListener('load',reveal,{once:true});
+    stylesheet.addEventListener('error',reveal,{once:true});
+    doc.head.append(stylesheet);
   });
 
   let current=pkg.entries.find(entry=>entry.path===pkg.landing) || pkg.entries[0];
@@ -430,12 +437,12 @@ export function pluginPage(details, route, deps) {
 
   if(pkg.entries.length>1){
     for(const entry of pkg.entries){
-      const tab=button(entry.title,()=>{if(current!==entry)void open(entry);});
+      const tab=button('',()=>{if(current!==entry)void open(entry);});
       tab.dataset.path=entry.path;
       tab.dataset.title=entry.title;
       routes.append(tab);
     }
-  } else routes.hidden=true;
+  }
   const workspace=card('',routes,status,retry,frame);
   workspace.classList.add('plugin-workspace');
   screen.append(workspace);

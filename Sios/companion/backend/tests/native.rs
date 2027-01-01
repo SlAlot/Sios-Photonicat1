@@ -267,7 +267,7 @@ fn isolated_native_http_login_status_and_logout() {
     assert_eq!(request("/api/logout", Some(json!({})), Some(token)).0, 200);
     assert_eq!(request("/api/status", Some(json!({})), Some(token)).0, 401);
     let before = Command::new("nft")
-        .args(["list", "table", "inet", "fw4"])
+        .args(["-s", "list", "table", "inet", "fw4"])
         .output()
         .unwrap();
     assert!(before.status.success());
@@ -313,7 +313,7 @@ fn isolated_native_http_login_status_and_logout() {
             .success()
     );
     let after = Command::new("nft")
-        .args(["list", "table", "inet", "fw4"])
+        .args(["-s", "list", "table", "inet", "fw4"])
         .output()
         .unwrap();
     assert!(after.status.success());

@@ -44,7 +44,7 @@ function loadRecovery(){
 }
 let updateRecovery=loadRecovery();
 function rememberInstall(status,keep=false){
-  const record={before:status.current||'',target:status.release?.version||'',bootId:status.bootId||'',keep,started:Date.now()};
+  const record={before:status.current||'',target:status.release?.version||'',imageId:status.release?.imageId||'',bootId:status.bootId||'',keep,started:Date.now()};
   sessionStorage.setItem(recoveryKey,JSON.stringify(record));
   updateRecovery=record;
 }
@@ -225,7 +225,7 @@ function otaForm(initial) {
   const localUpload = initial.localUpload === true;
   let latest = initial;
   let reading = false;
-  let outcome = '';
+  let outcome = '', resultLabel = '';
   if (!updateRecovery && ['installing','preparing'].includes(initial.state?.phase))rememberInstall(initial);
   const note = outlet();
   const source = select('source',{proxy:'国内加速 · gh-proxy.com',github:'GitHub 直连'},initial.source || 'proxy');
@@ -244,7 +244,7 @@ function otaForm(initial) {
   const selectedPolicy=()=>latest.state?.phase==='ready'&&verifiedImage()&&installPolicy?.digest===latest.release.sha256?installPolicy.mode:null;
   const progress = el('progress',{max:1,value:0,hidden:true,'aria-label':'固件下载进度'});
   const check = button('检查更新',()=>apply(check,note,async ()=>{
-    outcome = '';
+    outcome = '';resultLabel='';
     source.disabled=true;
     try {
       if (source.value !== latest.source) await call('ota',{action:'source',source:source.value});
@@ -253,13 +253,13 @@ function otaForm(initial) {
     } finally { availability(); }
   }),{primary:true});
   const download = button('下载更新',()=>apply(download,note,async ()=>{
-    outcome = '';
+    outcome = '';resultLabel='';
     await call('ota',{action:'download'}); await read();
   }),{primary:true});
   const install = button('安装固件',async ()=>{
     const mode=selectedPolicy();if(!mode||!canInstall()||updateRecovery)return;
     const preserve = mode==='keep', target = latest.release?.version || '本地固件';
-    const slot = feature('swrt') && latest.release?.local ? '请核对本地固件来源和 SHA256，安装后系统将重启。' : feature('swrt') ? '更新源提供原版 SWRT 固件，安装后会移除本地 Sios 和 RM550V-GL 定制。' : localUpload ? 'A、B 两槽将写入同一份系统。' : '';
+    const slot = feature('swrt') && latest.release?.local ? '请核对本地固件来源和 SHA256，安装后系统将重启。' : feature('swrt') ? '请核对更新来源和目标版本，安装后系统将重启。' : localUpload ? 'A、B 两槽将写入同一份系统。' : '';
     const digest = latest.release?.sha256;
     if(!await confirm('安装固件',
       '当前版本 '+(latest.currentLabel || latest.current || '未知')+' → '+target+'。'+slot+
@@ -269,7 +269,7 @@ function otaForm(initial) {
       note.textContent='待安装固件状态已变化，请检查最新状态后再确认。';return;
     }
     await apply(install,note,async()=>{
-      outcome = '';
+      outcome = '';resultLabel='';
       installPolicy=null;
       keep.checked=reset.checked=false;
       try { rememberInstall(latest,preserve); }
@@ -284,19 +284,6 @@ function otaForm(initial) {
     });
     if (updateRecovery) display();
   },{danger:true,primary:true});
-  const review=button('核实升级结果',async()=>{
-    const pending=updateRecovery;
-    if(!pending || !await confirm('核实升级结果','请先在设备上核对当前版本，并确认固件安装已结束。继续后会重新读取设备状态。','已核实，读取状态'))return;
-    await apply(review,note,async()=>{
-      if(!await read() || !frame.isConnected || updateRecovery!==pending)return;
-      if(!latest.current || !['ready','idle','available','current'].includes(latest.state?.phase)){
-        note.textContent='设备尚未返回可核实的空闲状态，请稍后再读取。';return;
-      }
-      finishRecovery();installPolicy=null;
-      outcome='已人工核实，当前固件 '+latest.current+'。再次安装时需重新选择配置并确认。';
-      display();
-    });
-  });
   const policyOptions=[
     [keep,'保留 Sios 设置','沿用网络、账户和设备设置。商店插件需重新安装。'],
     [reset,'恢复默认设置','清除现有配置。重启后需重新连接并设置网络。']
@@ -327,7 +314,7 @@ function otaForm(initial) {
   const meter=el('div',{class:'update-meter'},
     el('div',{class:'update-stats'},progressText,percent),
     progress,el('div',{class:'update-track','aria-hidden':'true'},fill));
-  const toolbar=el('div',{class:'update-toolbar'},installed,check,review);
+  const toolbar=el('div',{class:'update-toolbar'},installed,check);
   const overviewCard=card(null,
     el('div',{class:'update-heading'},el('span',{class:'app-icon'},brandLogo()),
       el('div',{class:'setting-copy'},title,metadata),phaseLabel),
@@ -401,38 +388,22 @@ function otaForm(initial) {
     }
   }
   const activePhases=['checking','downloading','verifying','preparing','installing'];
-  function versionMismatch(){
-    return !!updateRecovery?.before && latest.current && latest.current!==updateRecovery.before && latest.current!==updateRecovery.target && !activePhases.includes(latest.state?.phase);
-  }
-  function unverifiedRestart(){
-    return !!(updateRecovery?.bootId && latest.bootId && latest.bootId!==updateRecovery.bootId && !updateRecovery.target);
-  }
-  function needsReview(){
-    return updateRecovery && (unverifiedRestart() || versionMismatch() || Date.now()-updateRecovery.started>=recoveryWindow || Date.now()<updateRecovery.started);
+  function expired(){
+    const age=Date.now()-updateRecovery.started;
+    return age<0 || age>=recoveryWindow;
   }
   function recoveryNotice(){
-    if(unverifiedRestart())return '设备已重启，当前报告 '+(latest.currentLabel||latest.current||'的版本未知')+'。请核实本地固件的升级结果。';
-    if(versionMismatch())return '设备已恢复连接，版本为 '+latest.current+'；未确认已安装目标固件，请核对。';
-    if(needsReview())return '升级结果仍待核实，已暂停自动查询。请核对设备当前版本和安装状态。';
-    return '正在确认升级结果，等待设备重启并恢复连接；不会重复提交安装。';
+    return expired()?'设备尚未返回完整的启动信息，系统会继续核对，请勿重复安装。':
+      '正在确认升级结果，等待设备重启并恢复连接。';
   }
   let mounted=false,timer=0,waitingForBoot=false;
-  function showReview(){
-    review.hidden=false;
-    meter.hidden=true;
-    currentTask.dataset.phase='review';
-    phaseLabel.textContent='请核实升级结果';
-    note.textContent=recoveryNotice();
-  }
   function scheduleRead(){
     clearTimeout(timer);
     if(!mounted || reading || document.hidden)return;
-    if(needsReview()){showReview();return;}
-    if(updateRecovery||activePhases.includes(latest.state?.phase))timer=setTimeout(poll,2200);
+    if(updateRecovery||activePhases.includes(latest.state?.phase))timer=setTimeout(poll,updateRecovery && expired()?15000:2200);
   }
   async function poll(){
     if(!mounted||document.hidden)return;
-    if(needsReview()){scheduleRead();return;}
     if(isBusy()){scheduleRead();return;}
     reading=true;
     try{await read();}
@@ -441,7 +412,7 @@ function otaForm(initial) {
       fail(error);
       if(error.code!=='session'){
         if(updateRecovery){waitingForBoot=true;display();}
-        note.textContent=updateRecovery?'等待设备恢复连接；升级结果尚未确认，请勿重复安装。':'更新状态读取失败，正在重试。';
+        note.textContent=updateRecovery?'正在等待设备重新连接，恢复后将自动核对升级结果。':'更新状态读取失败，正在重试。';
         showFreshness(error);
       }
     }finally{reading=false;scheduleRead();}
@@ -453,12 +424,12 @@ function otaForm(initial) {
     const current=latest.current || latest.currentLabel || '—';
     const target=release?.local ? '本地固件' : release?.version;
     const reconnecting=updateRecovery && (waitingForBoot || !['preparing','installing'].includes(phase));
-    const stage=needsReview()?'review':reconnecting?'recovery':phase;
+    const stage=reconnecting?'recovery':phase==='idle' && resultLabel?'result':phase;
     const busy=activePhases.includes(stage)||stage==='recovery';
     const showTarget=target && ['available','downloading','verifying','ready','preparing','installing','recovery'].includes(stage);
     if(currentTask.dataset.phase!==stage){
       currentTask.dataset.phase=stage;
-      phaseLabel.textContent=({review:'请核实升级结果',recovery:'等待设备重连',ready:'校验通过，等待安装'})[stage] || otaLabels[stage] || '待检查';
+      phaseLabel.textContent=({result:resultLabel,recovery:'等待设备重连',ready:'校验通过，等待安装'})[stage] || otaLabels[stage] || '待检查';
     }
     installed.textContent='当前版本 '+current;
     const version=showTarget?target:(latest.currentLabel || current);
@@ -511,7 +482,6 @@ function otaForm(initial) {
     check.classList.remove('btn-primary');
     if(!sourceEdited)source.value=latest.source||source.value;
     availability();
-    review.hidden=!needsReview();
     const message=latest.state?.message;
     const routine=['检查 GitHub 上的签名固件。','正在检查签名更新清单。','找到可用的签名固件。','正在下载并验证固件。','正在校验固件。','当前版本已是最新。','正在安装固件，等待设备重启。'];
     note.textContent = updateRecovery && !['preparing','installing'].includes(stage) ? recoveryNotice() :
@@ -524,13 +494,22 @@ function otaForm(initial) {
     if(latest.state?.phase==='failed'){
       if(updateRecovery)finishRecovery();
       outcome=latest.state?.message || '设备报告系统更新失败。';
-    } else if(updateRecovery && latest.current && !['installing','preparing'].includes(latest.state?.phase)){
-      const rebooted=updateRecovery.bootId && latest.bootId && latest.bootId!==updateRecovery.bootId;
-      if(rebooted && updateRecovery.target && latest.current===updateRecovery.target){
-        const keep=updateRecovery.keep;
-        finishRecovery();
-        outcome='设备已从更新后的系统启动，当前固件 '+latest.current+'。'+
-          (keep ? (latest.settingsRestored ? 'Sios 设置已恢复。' : '尚未确认 Sios 设置恢复，请核对。') : '');
+    } else if(updateRecovery && latest.current && ['idle','current','available','ready'].includes(latest.state?.phase)){
+      const {bootId,imageId,target,keep}=updateRecovery;
+      const restarted=bootId && latest.bootId && bootId!==latest.bootId;
+      const valid=id=>typeof id==='string' && /^[a-f0-9]{64}$/i.test(id);
+      const comparable=valid(imageId) && valid(latest.imageId);
+      const versionOnly=!imageId && target && target!==updateRecovery.before;
+      if(expired() || (restarted && (comparable || !imageId))){
+        const match=restarted && (comparable ? imageId.toLowerCase()===latest.imageId.toLowerCase() :
+          versionOnly && latest.current===target);
+        const mismatch=restarted && (comparable || versionOnly) && !match;
+        finishRecovery();installPolicy=null;
+        resultLabel=match?'升级成功':mismatch?'镜像不匹配':'结果未确认';
+        outcome=match ? '设备已从更新后的系统启动，当前固件 '+latest.current+'。'+
+          (keep ? (latest.settingsRestored ? 'Sios 设置已恢复。' : '尚未确认 Sios 设置恢复。') : '') :
+          mismatch ? '升级未生效，当前运行的固件与目标不一致。' :
+          '无法确认升级结果，设备未提供完整的启动或镜像信息。当前固件 '+latest.current+'。';
       }
     }
     display();

@@ -41,6 +41,10 @@ if kinds and (not {'config_status','config_submit'} <= external or kinds-json.lo
 if any(m.startswith('signaling_') for m in external) and 'signaling_status' not in external:
     parser.error('Signaling requires signaling_status')
 features=set(cfg.get('features',[]))
+if 'lock_schedule' in features and not {'cellular','panel_read','panel_control'} <= external:
+    parser.error('lock_schedule needs cellular, panel_read and panel_control')
+if 'traffic' in features and 'overview' not in external:
+    parser.error('traffic needs a provider overview with system.traffic and system.rates')
 if 'battery_policy' in features and 'battery' not in features:
     parser.error('battery_policy needs battery')
 for flag,source in {'battery':'hardware_status','battery_policy':'hardware_save','usb':'hardware_status','buttons':'hardware_status','lights':'hardware_status',
@@ -79,7 +83,7 @@ if args.swrt:
     for name,order in [("sios-ports",98),("sios-agent",99)]:
         (out/f"etc/rc.d/S{order}{name}").symlink_to("../init.d/"+name)
 web=out/'www-sios'
-shutil.copytree('web',web,dirs_exist_ok=args.swrt,ignore=shutil.ignore_patterns('cgi-bin','luci-static','*.md'))
+shutil.copytree('web',web,dirs_exist_ok=args.swrt,ignore=shutil.ignore_patterns('cgi-bin','luci-static','*.md','*.rej','*.orig','*.bak','*~','*.map','.DS_Store'))
 # Static assets never need execute permission, even on Windows checkouts.
 for asset in web.rglob('*'):
     if asset.is_file() and 'cgi-bin' not in asset.relative_to(web).parts:

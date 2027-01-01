@@ -1,14 +1,9 @@
 /* The wizard shares the Sios palette, input controls and grouped surfaces. */
-.onboarding-shell { flex:1; display:flex; flex-direction:column; min-width:0; }
-.onboarding-header { background:var(--paper); }
-.onboarding-header { border-bottom:1px solid var(--rule); padding-top:env(safe-area-inset-top,0px); }
-.onboarding-header-inner, .onboarding-retry {
+.onboarding-shell { padding-top:env(safe-area-inset-top,0px); flex:1; display:flex; flex-direction:column; min-width:0; }
+.onboarding-retry {
   width:min(100%, var(--content-width)); margin-inline:auto;
   padding-inline:max(20px,env(safe-area-inset-left,0px)) max(20px,env(safe-area-inset-right,0px));
 }
-.onboarding-header-inner { min-height:64px; display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:1rem; font-weight:650; }
-.onboarding-tools { display:flex; flex:none; align-items:center; gap:clamp(4px,1vw,12px); }
-.onboarding-tools > span { color:var(--secondary); font-size:.8125rem; font-weight:500; }
 .onboarding-retry { padding-block:2rem; }
 .guide-stack, .guide-form { display:grid; gap:14px; min-width:0; }
 .guide-form .hint, .guide-stack .hint, .guide-account-label { margin:0; }
@@ -42,7 +37,10 @@
   box-shadow:0 0 0 1px var(--soft-edge),0 10px 35px #00000009;
   padding:0 var(--pad);overflow-wrap:anywhere;overflow-anchor:none;
 }
-.onboarding-shell .first-use-guide {width:min(calc(100% - 32px),1160px);margin-block:24px}
+.onboarding-shell .first-use-guide {width:min(calc(100% - 32px),1160px);margin-block:auto;flex-shrink:0}
+@media(min-width:741px){
+  .onboarding-shell {padding-block:calc(24px + env(safe-area-inset-top,0px)) 24px}
+}
 .guide-toolbar,.guide-actions {display:flex;align-items:center;justify-content:space-between;gap:12px}
 .guide-toolbar {min-height:62px;font-size:.94rem;font-weight:600;color:var(--secondary)}
 .first-use-guide .guide-toolbar .btn,.guide-probe .btn {background:transparent;color:var(--accent);padding-inline:10px;font-weight:550}
@@ -160,7 +158,8 @@
   .guide-actions>span:first-child {display:none}
   .guide-actions>span:first-child~.btn {grid-column:1/-1;min-height:46px}
   .guide-actions .btn:not(.btn-primary) {background:var(--paper)}
-  .onboarding-shell .first-use-guide {margin-bottom:env(safe-area-inset-bottom,0px)}
+  .onboarding-shell .first-use-guide {min-height:calc(100dvh - env(safe-area-inset-top,0px));padding-top:clamp(8px,8svh - 42px,36px)}
+  .onboarding-shell .first-use-guide .guide-body {margin-block:auto}
 }
 @media(max-height:690px){
   .first-use-guide {min-height:0}

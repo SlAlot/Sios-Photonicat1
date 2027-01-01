@@ -785,3 +785,22 @@ fn sios_factory_pair_round_trip() {
         }
     }
 }
+
+#[test]
+fn explicit_split_survives_matching_names_unify_and_restore() {
+    let (io, h) = setup();
+    let mut before = external_unified();
+    before["wireless"]["values"]["ap1"]["sios_pair"] = json!("0");
+    assert_eq!(host_controls::wifi_unified(&before), Some(false));
+    assert!(host_controls::wifi_changes(&before,
+        &json!({"kind":"wifi_edit","band":"5g","changes":{"sios_pair":"1"}})).is_err());
+    *io.s.lock().unwrap() = before.clone();
+    for enabled in [true, false] {
+        h.sample(None, None).unwrap();
+        let op = json!({"kind":"wifi_unify","enabled":enabled});
+        let prepared = h.prepare(&op, "owner").unwrap();
+        execute(&h, &op, &prepared, "owner").unwrap();
+        assert_eq!(host_controls::wifi_unified(&io.s.lock().unwrap()), Some(enabled));
+    }
+    assert_eq!(io.s.lock().unwrap()["wireless"], before["wireless"]);
+}

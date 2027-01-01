@@ -433,7 +433,10 @@ export function createNotificationSystem({call, hasSession, navigate, notify, co
         const previous = new Map(items.map(row => [row.id, row]));
         for (const row of [...snapshot].reverse()) {
           const becameMissed = row.kind === 'call_missed' && previous.get(row.id)?.kind === 'call_incoming';
-          if (!row.read && (row.id > baselineId || (becameMissed && settings.categories.call))) {
+          // Keep stale link events in history when a sleeping tab reconnects.
+          const quietWired = row.category === 'wired' &&
+            (!settings.categories.wired || (data.nowMs > 0 && row.timestampMs > 0 && serverNow - row.timestampMs > 30000));
+          if (!quietWired && !row.read && (row.id > baselineId || (becameMissed && settings.categories.call))) {
             showPopup(row, remaining(row));
             chimed = true;
           } else {
@@ -882,7 +885,7 @@ export function createNotificationSystem({call, hasSession, navigate, notify, co
     }, String(draft.autoCloseSeconds));
 
     const categoryDefs = [
-      ['wired', '网线插拔提醒', 'WAN / LAN 物理网口接入、拔出与协商速率变化'],
+      ['wired', '网口状态提醒', '物理链路连通、断开与协商速率变化'],
       ['sms', '收到短信提醒', '收到短信时提醒并提供验证码复制'],
       ['call', '收到通话提醒', '5G 模组检测到来电振铃与未接来电时即时提醒'],
       ['usb', 'USB 状态提醒', 'USB 插拔、上联状态和存储异常'],

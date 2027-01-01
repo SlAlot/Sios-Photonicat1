@@ -55,5 +55,16 @@ def adapt(text):
     else
 """
     text=text[:i]+insert+text[i:j]+'    fi\n'+text[j:]
+    # Only attach a target ID after the original SHA and platform checks.
+    marker='    if [ "${KEEP:-0}" = 1 ]; then'
+    at=text.index(marker,text.index("check_image() {"))
+    text=text[:at]+"""    fwtool -i "$DIR/sios-meta" "$IMAGE" || fail '无法读取镜像标识'
+    attach_image_id
+""" + text[at:]
+    text=text.replace('    jq -nc --arg current "$CURRENT"', """    current_id=$(jq -er '.imageId | strings | select(test("^[0-9a-f]{64}$"))' "$IDENTITY" 2>/dev/null || true)
+    jq -nc --arg imageId "$current_id" --arg current "$CURRENT" """.rstrip(),1)
+    text=text.replace('{ok:true,current:$current,','{ok:true,imageId:(if $imageId=="" then null else $imageId end),current:$current,',1)
+    if 'imageId:(if $imageId' not in text or '--arg imageId' not in text:
+        raise ValueError('Unknown OTA status format')
     i=text.index('case "$MODE" in')
     return text[:i]+Path(__file__).with_name('local-upgrade.sh').read_text()+'\n'+text[i:]

@@ -232,7 +232,7 @@ function wifiStep({call,apply,configure,confirm,outlet,reload,setPrimary}){
       const fresh=await call('wireless');
       const expected=job.profiles||job.sections.map(section=>({section,ssid:job.ssid,security:job.security}));
       const observed=expected.map(entry=>fresh.find(row=>row.section===entry.section));
-      const matches=observed.every((row,i)=>row?.ssid===expected[i].ssid&&row.security===expected[i].security);
+      const matches=observed.every((row,i)=>row?.ssid===expected[i].ssid&&row.security===expected[i].security && ((!Object.hasOwn(row,'has_key') && task.state!=='unverified') || ['none','owe'].includes(row.security) || row.has_key===true));
       storeLocal(wifiJob,null);
       needsRead=!['applied','saved','unverified'].includes(task.state)||!matches;
       verified=!needsRead;

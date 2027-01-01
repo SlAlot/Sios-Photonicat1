@@ -78,3 +78,42 @@ On Linux with unprivileged user namespaces, exercise the real file permissions a
 cargo test --locked --manifest-path companion/backend/Cargo.toml --bin sios-panel
 unshare -Ur cargo test --locked --manifest-path companion/backend/Cargo.toml --bin sios-panel disk_restart -- --ignored
 ```
+
+## 隔离 OpenWrt 回归
+
+上面的 disk_restart 在 Linux 用户命名空间运行。其余四项需要一次性 OpenWrt 虚拟机，测试会写 UCI、私有目录和 nft 表。禁止在供网设备或带真实配置的系统创建测试标记。不要全局运行所有 ignored 测试。
+
+在仓库根目录为 OpenWrt x86/64 编译。使用新的输出目录，记录 Cargo 输出的四个 Executable 路径。
+
+```sh
+rustup target add x86_64-unknown-linux-musl
+export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld
+cargo test --locked --manifest-path companion/backend/Cargo.toml \
+  --target x86_64-unknown-linux-musl --no-run \
+  --test sms --test runtime --test native_host --test native
+python3 tools/stage.py x86_64-unknown-linux-musl out/guest
+```
+
+用校验过的 OpenWrt 24.10.5 x86/64 内核和 ext4 副本启动 QEMU，使用串口和至少 768 MiB 内存。用 `-nic none -device e1000,romfile=` 创建无后端网卡，双口再追加一块 MAC 不同的无后端网卡。禁止桥接、用户网络、端口转发和共享目录。开机前将四个测试文件按名称放到副本的 /opt 下，去掉哈希后缀。将 companion/backend/target/x86_64-unknown-linux-musl/debug/wlmb-server 放到 /opt/core。保留执行权限。验证通用 RPC 时同时复制 out/guest/usr 下的 rpcd 程序和 ACL 到对应路径。
+
+只在该虚拟机串口执行。确认 LAN 为默认静态地址 192.168.1.1，ubus、rpcd 和 fw4 已就绪。用 passwd 将一次性 root 密码设为 tests/native.rs 中登录用的测试值。由宿主机限制虚拟机运行时间。
+
+```sh
+(
+  set -e
+  test ! -e /etc/config/qmodem
+  test ! -e /etc/config/wireless
+  ubus call network.interface.lan status
+  nft list table inet fw4 >/dev/null
+  touch /etc/network-panel-isolated-lab
+  mkdir /tmp/wlmb-rust.lab
+  export NP_NATIVE_TEST_BINARY=/tmp/wlmb-rust.lab/core
+  ln -s /opt/core "$NP_NATIVE_TEST_BINARY"
+  for name in sms runtime native_host native; do
+    /opt/$name --ignored --nocapture --test-threads=1
+  done
+  nft list tables
+)
+```
+
+每个程序应各通过一项，退出后 wlmb_guard 应消失，fw4 规则应保持一致，允许包和字节计数增加。native_host 先确认无无线运行接口时拒绝编辑，仅在生成编辑计划时模拟运行能力。UCI 写入、回读及网络配置不变检查都在来宾实际执行。完成后关闭虚拟机并删除磁盘副本、测试文件和暂存目录。

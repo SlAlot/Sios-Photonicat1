@@ -1,5 +1,7 @@
 # Sios API v1 · 适配接口
 
+[定时锁定 payload、OTA 身份字段和多 WAN 计量](ADAPTER-REGRESSION.md)
+
 参阅 [设备接入与验收](DEVICE-PORT.md) 了解可选电池接口、QModem、双频合一、拓扑图片替换与一键离线验证。
 
 [English home](../README.md) · [AI brief](../AGENTS.md) · [Wire index](../api/v1.jsonl) · [Mini program](../companion/docs/api-contract.json)

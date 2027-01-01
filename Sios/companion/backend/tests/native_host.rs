@@ -81,7 +81,20 @@ fn isolated_native_uci_private_store_and_owned_guard() {
     fs::set_permissions("/etc/config/wireless", fs::Permissions::from_mode(0o600)).unwrap();
     let snapshot = host.snapshot().unwrap();
     assert_eq!(host_controls::profiles(&snapshot["wireless"]).len(), 1);
-    let change = host_controls::wifi_changes(&snapshot,&json!({"kind":"wifi_edit","band":"2g","changes":{"ssid":"Panel ' quoted 中文","password":"LabPass'1234"}})).unwrap();
+    let edit = json!({"kind":"wifi_edit","band":"2g","changes":{"ssid":"Panel ' quoted 中文","password":"LabPass'1234"}});
+    // A radio-less guest must reject edits. Supply only the missing runtime
+    // capability for planning, then commit against the original UCI snapshot.
+    assert_eq!(
+        host_controls::wifi_changes(&snapshot, &edit).unwrap_err().code,
+        "WIFI_EDIT_UNSUPPORTED"
+    );
+    let mut lab = snapshot.clone();
+    lab["radioCapabilities"]["__runtimeManaged"] = json!(true);
+    let change = host_controls::wifi_changes(&lab, &edit).unwrap();
+    let runtime = Path::new(wlmb_server::rpc::DIRECTORY);
+    if !runtime.exists() {
+        fs::DirBuilder::new().mode(0o700).create(runtime).unwrap();
+    }
     let applied = host.wifi(&snapshot, &[change]);
     if applied.is_err() {
         eprintln!(

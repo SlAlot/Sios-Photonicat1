@@ -53,6 +53,8 @@ fn merge(data: &mut Value, allowed: &[&str], cfg: &Profile) {
         }
     }
     flags.retain(|flag| match flag.as_str() {
+        Some("lock_schedule") => ["cellular", "panel_read", "panel_control"]
+            .iter().all(|m| handles(m) && allowed.contains(m)),
         Some("battery") => allowed.contains(&"hardware_status"),
         Some("battery_policy") => allowed.contains(&"hardware_status") && allowed.contains(&"hardware_save"),
         Some(_) => true,
@@ -126,6 +128,7 @@ pub fn invoke(method: &str, args: &Value, token: &str, grants: &[&str]) -> Resul
                         | "at_execute"
                         | "lock_prepare"
                         | "lock_execute"
+                        | "lock_schedule_save"
                         | "host_prepare"
                         | "host_execute"
                         | "network_mode_prepare"
@@ -141,6 +144,17 @@ pub fn invoke(method: &str, args: &Value, token: &str, grants: &[&str]) -> Resul
             let payload: Value =
                 serde_json::from_str(args["payload"].as_str().ok_or_else(invalid)?)
                     .map_err(|_| invalid())?;
+            if args["method"] == "lock_schedule_save" {
+                if !profile().features.iter().any(|flag| flag == "lock_schedule")
+                    || !grants.contains(&"cellular")
+                    || !grants.contains(&"panel_read")
+                {
+                    return Err(Error::new("unsupported", "未启用定时锁定。"));
+                }
+                if !crate::lock_schedule::valid_request(&payload) {
+                    return Err(invalid());
+                }
+            }
             if !payload.is_object() {
                 return Err(invalid());
             }

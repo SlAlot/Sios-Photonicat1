@@ -76,3 +76,5 @@ Use the current main checkout. Start with the requested feature, not the whole t
 光影猫一代在交付前按 docs/SWRT.md 末节核验完整终端识别包、动态符号、GMAC active 位、权限与旧版配置。禁止将网卡校验和、TSO、RFS 或软件流表当作硬件 NAT。保留 QModem 对内置模组的所有权。
 
 光影猫网络优化按 docs/SWRT.md 的 RK3568 收包与分流验收执行。禁止按模组型号调度、重复写 IRQ、覆盖现有 RFS 表或绕过多线和代理标记。实测区分分流规则、流表命中与吞吐。
+
+光影猫同步还要核对 [本轮同步与验收](docs/SWRT.md#本轮同步与验收)。首页多出口与蜂窝套餐分账，不能用总量触发蜂窝限额。显式分开的同名主网必须独立修改。没有设备端执行器时关闭周计划并拒绝直接写入。升级镜像标识只用于重连确认，禁止代替下载散列、平台检查或重复触发安装。

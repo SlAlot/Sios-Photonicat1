@@ -17,7 +17,7 @@ export function mobileNetworkPage({call, confirm}) {
   }
 
   async function save(args, title, description) {
-    if (pending || !await confirm(title, description, '确认', false, page)) return;
+    if (pending || !await confirm(title, description, '确认', false, page) || pending || !page.isConnected) return;
     pending = true;
     controls(true);
     settingsNotice.pending();
@@ -70,18 +70,25 @@ export function mobileNetworkPage({call, confirm}) {
     const apnMode = select('apnMode', {auto:'自动获取',manual:'自定义 APN'}, data.automatic ? 'auto' : 'manual');
     const apn = el('input', {type:'text',name:'apn',maxlength:100,spellcheck:'false',value:data.apn || ''});
     const apnField = el('div', {}, field('APN',apn));
-    const syncApn = () => { apnField.hidden = apnMode.value === 'auto'; apn.required = !apnField.hidden; };
+    apn.oninput=()=>apn.setCustomValidity('');
+    const syncApn = () => { apn.setCustomValidity('');apn.disabled=apnMode.value==='auto'; apnField.hidden = apnMode.value === 'auto'; apn.required = !apnField.hidden; };
     apnMode.addEventListener('change', syncApn);
     syncApn();
     const iptype = select('iptype', {'1':'仅 IPv4','2':'仅 IPv6','3':'IPv4 / IPv6 双栈'}, data.iptype);
     const form = el('form', {class:'settings-form', onsubmit:event => {
       event.preventDefault();
-      void save({action:'profile',automatic:apnMode.value === 'auto',apn:apn.value,iptype:iptype.value},
+      const automatic=apnMode.value==='auto';
+      const value=automatic?'':apn.value.trim();
+      if(!automatic && !value.split('.').every(part=>/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(part))) {
+        apn.setCustomValidity('每段限 1 至 63 个英文字母、数字或连字符，首尾不能为连字符。');
+        apn.reportValidity();return;
+      }
+      void save({action:'profile',automatic,apn:value,iptype:iptype.value},
         '保存 APN 与拨号协议', '设置会在下一次拨号时生效，当前蜂窝连接可能短暂中断。');
     }}, field('APN 模式',apnMode), apnField, field('拨号协议',iptype),
     el('div', {class:'actions'}, button('保存并应用', () => {}, {primary:true,submit:true})));
     profile.replaceChildren(statusList([['当前 APN', data.currentApn || (data.connected ? '网络未报告' : '尚未拨号')],
-      ['已配置 APN', data.apn || '—']]), form);
+      ['已配置 APN', data.automatic?'自动获取':data.apn || '—']]), form);
   }
 
   async function refresh() {

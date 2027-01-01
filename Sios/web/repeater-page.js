@@ -108,6 +108,7 @@ export function repeaterPage(data,{apply,configure,call,refresh}) {
     syncActions();
     const byRadio=new Map();
     let unsupported=0;
+    const cached=new Set();
     try {
       for(const [id,radio] of radios) {
         try {
@@ -117,6 +118,7 @@ export function repeaterPage(data,{apply,configure,call,refresh}) {
           byRadio.set(id,response.results.filter(row=>typeof row.ssid==='string' && row.ssid &&
             row.band===bandOf(radio) && Object.hasOwn(securityNames,row.security) && Number.isFinite(row.signal))
             .map(row=>({...row,radio:id})));
+          if(response.cached===true)cached.add(bandNames[bandOf(radio)]);
           unsupported+=Number(response.unsupported)||0;
         } catch(error) {
           if(request.signal.aborted || error.name==='AbortError' || error.code==='session')return;
@@ -124,10 +126,12 @@ export function repeaterPage(data,{apply,configure,call,refresh}) {
       }
       if(!screen.isConnected || request.signal.aborted)return;
       const networks=[...byRadio.values()].flat().sort((a,b)=>b.signal-a.signal || a.ssid.localeCompare(b.ssid));
-      if(byRadio.size)results.replaceChildren(...networkGroups(networks).map(networkRow));
+      results.replaceChildren(...networkGroups(networks).map(networkRow));
       scanStatus.textContent=!byRadio.size?'扫描失败，可以重新扫描或手动连接。':[
-        networks.length?'':'附近没有找到可连接的 Wi-Fi。',
-        byRadio.size<radios.size?'部分频段未能扫描。':'',
+        networks.length || byRadio.size<radios.size?'':'附近没有找到可连接的 Wi-Fi。',
+        cached.size?Array.from(cached).join('、')+' 显示近期扫描记录，请确认网络仍在附近。':'',
+        byRadio.size<radios.size?[...radios].filter(([id])=>!byRadio.has(id))
+          .map(([,radio])=>bandNames[bandOf(radio)]).join('、')+' 扫描未完成，请稍后重试。':'',
         unsupported?'已略过加密方式暂不支持的网络。':''
       ].filter(Boolean).join(' ');
     } finally {

@@ -20,11 +20,14 @@ fn networks(raw: &Value) -> Vec<Value> {
                 continue;
             }
             let band = radio["config"]["band"].as_str().unwrap_or("unknown");
-            rows.push(
-                json!({"radio":name,"section":iface["section"],"ssid":config["ssid"],
+            let mut row = json!({"radio":name,"section":iface["section"],"ssid":config["ssid"],
                 "security":config["encryption"],"band":band,"channel":radio["config"]["channel"],
-                "active":radio["up"]==true && config["disabled"]!=true,"editable":false}),
-            );
+                "active":radio["up"]==true && config["disabled"]!=true,"editable":false});
+            // Some netifd builds omit credentials. Omission is not proof of an open AP.
+            if let Some(key) = config["key"].as_str() {
+                row["has_key"] = json!(!key.is_empty());
+            }
+            rows.push(row);
         }
     }
     rows
@@ -116,6 +119,7 @@ mod tests {
  {"config":{"mode":"sta","ssid":"Private upstream"}}]}}),
         );
         assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0]["has_key"], true);
         assert_eq!(rows[0]["band"], "5g");
         assert!(!json!(rows).to_string().contains("private"));
     }

@@ -2,6 +2,7 @@ import {panelJob} from './panel.js';
 import {feature,supports} from './features.js';
 import {integratedProfile} from './display.js';
 import {badge, button, el, field, hint, icon, passwordField} from './ui.js';
+import {surfaceMotion} from './motion.js';
 import {searchInput} from './search-input.js';
 
 const shortTimeFmt = new Intl.DateTimeFormat('zh-CN', {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
@@ -202,7 +203,7 @@ export function smsPage(modem, section, capabilities, route, {
     novalidate: true,
     onsubmit: event => {
       event.preventDefault();
-      if (!canSend || sending || refreshing) return;
+      if (!composing || !canSend || sending || refreshing || confirming) return;
       const phone = recipientInput.value.trim();
       const content = contentInput.value;
       const len = Array.from(content).length;
@@ -211,10 +212,14 @@ export function smsPage(modem, section, capabilities, route, {
         return;
       }
       void apply(submitSendBtn, composeStatus, async () => {
-        if (!await confirm('发送短信', '短信将发送至 ' + phone + '，可能产生运营商通信费用。', '确认发送')) {
-          return;
+        confirming = true;
+        try {
+          if (!await confirm('发送短信', '短信将发送至 ' + phone + '，可能产生运营商通信费用。', '确认发送') || disposed || !composing) return;
+        } finally {
+          confirming = false;
         }
         sending = true;
+        dismiss.disabled = true;
         recipientInput.disabled = contentInput.disabled = cancelComposeBtn.disabled = refreshBtn.disabled = true;
         syncDraftAndComposeState();
         try {
@@ -231,6 +236,7 @@ export function smsPage(modem, section, capabilities, route, {
           notify(feature('swrt')?'短信发送完成。':'短信已发送并存入发件箱。');
         } finally {
           sending = false;
+          dismiss.disabled = false;
           recipientInput.disabled = contentInput.disabled = cancelComposeBtn.disabled = refreshBtn.disabled = false;
           syncDraftAndComposeState();
         }
@@ -262,6 +268,43 @@ export function smsPage(modem, section, capabilities, route, {
     'data-operation': 'sms:' + modem,
     'data-mobile-view': 'list'
   }, toolbar, listCard, detailCard);
+
+  // Keep one form and one draft when the viewport crosses the breakpoint.
+  const desktop = matchMedia('(min-width: 768px)');
+  let confirming = false;
+  const dismiss = el('button', {type:'button', onclick:closeCompose}, '关闭');
+  const composer = el('dialog', {class:'sms-editor', 'aria-label':'写新短信'},
+    el('header', {class:'dialog-header'}, icon('square-pen'), el('h2', {}, '写新短信'), dismiss));
+  const transition = surfaceMotion(composer, 'dialog');
+  composer.addEventListener('cancel', event => { event.preventDefault(); closeCompose(); });
+
+  function restoreInline() {
+    transition.cancel();
+    if (composer.open) composer.close();
+    composer.remove();
+    composePane.append(composeForm);
+    composeStatus.after(charCounter);
+  }
+
+  function syncComposer() {
+    if (composing && desktop.matches && workspace.isConnected) {
+      if (composer.open) return;
+      workspace.append(composer);
+      composer.append(composeForm);
+      contentInput.after(charCounter);
+      composer.showModal();
+    } else if (composer.open && !composer.hasAttribute('data-dialog-closing')) {
+      if (composing) restoreInline();
+      else transition(false, restoreInline);
+    }
+  }
+
+  function resizeComposer() {
+    if (!composing) return;
+    const focus = document.activeElement;
+    renderAll();
+    if (composeForm.contains(focus)) focus.focus({preventScroll:true});
+  }
 
   async function copyText(text, label = '已复制到剪贴板。') {
     try {
@@ -319,7 +362,7 @@ export function smsPage(modem, section, capabilities, route, {
   }
 
   function closeCompose() {
-    if (sending) return;
+    if (!composing || confirming || sending) return;
     composing = false;
     mobileView = composeOrigin;
     const visible = filteredMessages(activeBox);
@@ -385,6 +428,7 @@ export function smsPage(modem, section, capabilities, route, {
   }
 
   function renderDetail(visible) {
+    if (composing && composer.open) { composePane.hidden = true; detailPane.hidden = false; return; }
     composePane.hidden = !composing;
     detailPane.hidden = composing;
     if (composing) {
@@ -495,11 +539,13 @@ export function smsPage(modem, section, capabilities, route, {
     }
 
     if (!visible.length && mobileView === 'detail') mobileView = 'list';
-    workspace.dataset.mobileView = composing ? 'compose' : mobileView;
+    syncComposer();
+    const inline = composing && !composer.open;
+    workspace.dataset.mobileView = inline ? 'compose' : mobileView;
     workspace.toggleAttribute('data-split', visible.length > 0);
-    workspace.toggleAttribute('data-composing', composing);
-    detailCard.hidden = !composing && !visible.length;
-    listCard.hidden = composing && !visible.length;
+    workspace.toggleAttribute('data-composing', inline);
+    detailCard.hidden = !inline && !visible.length;
+    listCard.hidden = inline && !visible.length;
 
     const now = new Date();
     const yest = new Date(now);
@@ -689,12 +735,15 @@ export function smsPage(modem, section, capabilities, route, {
   };
   workspace.mount = () => {
     disposed = false;
+    desktop.addEventListener('change', resizeComposer);
     if (!integratedProfile()) return;
     window.addEventListener('sios-inbox', autoRead);
     document.addEventListener('visibilitychange', autoRead);
   };
   workspace.dispose = () => {
     disposed = true;
+    desktop.removeEventListener('change', resizeComposer);
+    if (composer.open) restoreInline();
     window.removeEventListener('sios-inbox', autoRead);
     document.removeEventListener('visibilitychange', autoRead);
   };

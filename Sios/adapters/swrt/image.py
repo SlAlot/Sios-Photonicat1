@@ -143,6 +143,23 @@ def kernel_partition(image,tmp,platform,offset):
         f.seek(start*512)
         f.write(boot.read_bytes())
     print('Verified boot script and FIT',sha(platform/'kernel.img'))
+def stamp_image(out, meta, base_hash, boot_hash, fs, changes):
+    # A build identity, distinct from the final compressed asset checksum.
+    # Include kernel, base, filesystem, deletion plan and staged payload.
+    manifest = hashlib.sha256(json.dumps([base_hash,boot_hash,fs,changes],
+        separators=(',',':')).encode())
+    for path in sorted(out.rglob('*')):
+        data = (['link',os.readlink(path)] if path.is_symlink() else
+                ['file',sha(path)] if path.is_file() else ['dir'])
+        manifest.update(json.dumps([path.relative_to(out).as_posix(),
+            path.lstat().st_mode,data],separators=(',',':')).encode())
+    image_id=manifest.hexdigest()
+    for target in (out/'etc/swrt-release.json',meta):
+        row=json.loads(target.read_text())
+        row['imageId']=image_id
+        target.write_text(json.dumps(row,separators=(',',':'))+'\n')
+    return image_id
+
 def assemble(args,tmp):
     from swrt_inputs import BASES
     base_hash=sha(args.base)
@@ -242,6 +259,9 @@ def assemble(args,tmp):
     cmds=migrate(root,out,squash)
     if not (out/'usr/bin/ping').is_file():
         raise ValueError('Rebuild SWRT_PLATFORM with iputils-ping')
+    with image.open('rb') as raw:
+        boot_hash=hashlib.sha256(raw.read(offset)).hexdigest()
+    identity=stamp_image(out,meta,base_hash,boot_hash,fs,cmds)
     files={}
     links={}
     modes={}
@@ -312,6 +332,7 @@ def assemble(args,tmp):
     run(args.fwtool,'-I',meta,gz)
     run(args.fwtool,'-i',tmp/'readback',gz)
     assert meta.read_bytes()==(tmp/'readback').read_bytes()
+    assert json.loads((verify/'etc/swrt-release.json').read_text())['imageId']==identity
     assert unpack(gz,tmp/'recheck')==offset and sha(tmp/'recheck')==sha(image)
     args.output.parent.mkdir(parents=True,exist_ok=True)
     with args.output.open('xb') as f,gz.open('rb') as src:shutil.copyfileobj(src,f)

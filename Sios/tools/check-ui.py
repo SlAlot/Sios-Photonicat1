@@ -26,7 +26,14 @@ def run(browser,width,height,readonly):
             page.goto(root+'#'+path)
             page.wait_for_timeout(300)
             text=page.locator('body').inner_text()
-            if path!=page.url.split('#')[-1] or re.search(r'Cannot read|undefined|is not a function|is not defined',text):
+            expected=path
+            if path in ('system/battery','system/photonicat'):
+                # The stock demo advertises neither hardware feature.
+                assert not {'battery','photonicat'}.intersection(dev.data['capabilities']['features'])
+                assert not page.locator(f'a[href="#{path}"]:visible').count()
+                page.locator('.overview-summary').wait_for()
+                expected='overview'
+            if expected!=page.url.split('#')[-1] or re.search(r'Cannot read|undefined|is not a function|is not defined',text):
                 errors.append((path,page.url,text[-100:]))
         def click(label):
             page.get_by_role('button',name=label,exact=True).first.click()

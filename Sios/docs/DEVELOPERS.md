@@ -1,5 +1,9 @@
 # Sios developer guide · 开发者入门
 
+首次接入多 WAN 计量或定时锁定时，按[最小适配演练](ADAPTER-REGRESSION.md)运行 `python3 tools/check-adapter-lab.py out/adapter-lab`，分别记录模拟 RPC、页面和真机证据。
+
+[Optional provider contracts and regression tests · 可选接口与跨设备回归](ADAPTER-REGRESSION.md)
+
 [English home](../README.md) · [中文首页](../README.zh-CN.md) · [AI](../AGENTS.md) · [API](API.md) · [Deployment](PORTING.md)
 
 ## First build · 第一次编译

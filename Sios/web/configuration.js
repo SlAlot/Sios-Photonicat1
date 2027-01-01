@@ -51,7 +51,7 @@ export function configuration({fail}) {
     }
     if(next.state==='unknown')actions.push(button('查询结果',()=>void refresh()));
     if(actions.length||next.ap_recovery)actions.push(button('关闭',notice.clear));
-    const waitForRadio = next.state === 'applying' && /DFS|自动选择信道/.test(next.message || '');
+    const waitForRadio = next.state === 'applying' && /DFS|自动选择信道|无线电|无线接口|接入点|热点尚未就绪/.test(next.message || '');
     const detail=[kind==='error'||kind==='warning'||conflict||waitForRadio?next.message:null,next.ap_recovery].filter(Boolean).join(' ');
     notice.show(conflict?'warning':kind,conflict?'中继网段冲突':label,{detail,actions,key:next.id});
   }
@@ -70,7 +70,8 @@ export function configuration({fail}) {
       if(disposed)return;
       if(task?.id){
         const reason=error.code==='not_found'?'尚未找到原任务；不会重新提交。':'暂时无法核对原任务；不会重新提交。';
-        paint({...task,state:Date.now()<until?'applying':'unknown',message:reason});
+        // A failed read does not grant another copy of the last server deadline.
+        paint({...task,remaining_seconds:null,state:Date.now()<until?'applying':'unknown',message:reason});
       }
       if(error.code!=='busy'&&error.code!=='not_found')fail(error);
     }finally{working=false;schedule();}

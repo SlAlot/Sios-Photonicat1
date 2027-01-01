@@ -125,6 +125,9 @@ pub fn wifi_unified(snapshot: &Value) -> Option<bool> {
     let b = p.iter().find(|r| r["band"] == "5g")?;
     let row = |r: &Value| &snapshot["wireless"]["values"][r["id"].as_str().unwrap_or("")];
     let (a_row, b_row) = (row(a), row(b));
+    if [a_row, b_row].iter().any(|row| row.get("sios_pair").is_some_and(|v| v != "1")) {
+        return Some(false);
+    }
     if a["authMode"] != b["authMode"] {
         return Some(false);
     }
@@ -303,6 +306,11 @@ pub fn wifi_changes(snapshot: &Value, op: &Value) -> Result<Value> {
                 _ => "0",
             }),
         );
+    }
+    if ["ssid", "encryption", "key"].iter().any(|key| {
+        out.get(*key).is_some_and(|v| *v != snapshot["wireless"]["values"][id][*key])
+    }) {
+        out.insert("sios_pair".into(), json!("0"));
     }
     Ok(json!({"profile":profile,"changes":out}))
 }
@@ -850,7 +858,7 @@ impl HostControls {
                         secondary["ssid"] == format!("{base}-5G"));
                     let ssid = base.unwrap_or(first);
                     let mut edits = Vec::new();
-                    if base.is_some() {
+                    if base.is_some() || src.get("sios_pair").is_some() {
                         edits.push(json!({"profile":primary,"changes":{"ssid":ssid}}));
                     }
                     let changes = if src["encryption"] == "none" {
@@ -860,10 +868,13 @@ impl HostControls {
                     };
                     edits.push(json!({"profile":secondary,"changes":changes}));
                     let mut after = snapshot["wireless"].clone();
-                    for edit in &edits {
-                        let id = edit["profile"]["id"].as_str().ok_or_else(bad)?;
+                    for edit in &mut edits {
+                        let id = edit["profile"]["id"].as_str().ok_or_else(bad)?.to_owned();
+                        if after["values"][&id].get("sios_pair").is_some() {
+                            edit["changes"]["sios_pair"] = json!("1");
+                        }
                         for (key, value) in edit["changes"].as_object().ok_or_else(bad)? {
-                            after["values"][id][key] = value.clone();
+                            after["values"][&id][key] = value.clone();
                         }
                     }
                     self.io.save(
@@ -887,7 +898,7 @@ impl HostControls {
                             let before = &backup["before"]["values"]
                                 [profile["id"].as_str().ok_or_else(bad)?];
                             let mut restore = serde_json::Map::new();
-                            for key in ["ssid", "key", "encryption"] {
+                            for key in ["ssid", "key", "encryption", "sios_pair"] {
                                 if before[key].is_string() {
                                     restore.insert(key.to_owned(), before[key].clone());
                                 }

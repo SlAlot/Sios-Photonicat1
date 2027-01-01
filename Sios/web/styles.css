@@ -529,7 +529,7 @@ progress { width: 100%; accent-color: var(--accent); }
 }
 @media (prefers-reduced-motion:no-preference) {
   :is(.btn,.chrome-button,.tab-bar a,.setting-row,a.summary-heading,.password-toggle,.menu-trigger,.back-link,
-    .client-summary,.choice-option,.signal-cell-options button,.signal-lock-link,.sms-conversation) {
+    .client-summary,.choice-option,.signal-cell-options button,.signal-lock-link) {
     transition:background-color var(--feedback-duration) var(--feedback-ease),color var(--feedback-duration) var(--feedback-ease);
   }
   :is(.setting-row,a.summary-heading) > .glyph-chevron-right,.tab-bar a .icon {

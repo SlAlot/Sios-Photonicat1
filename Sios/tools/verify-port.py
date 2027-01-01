@@ -61,9 +61,11 @@ subprocess.run(["cargo","test","--locked"],check=True)
 if not provider and not args.custom:
     tool("check")
     tool("check-provider")
+    tool("check-web-assets")
     tool("check-port-plan")
 if args.swrt:
     subprocess.run(["cargo","test","--locked","--features","swrt"],check=True)
+    subprocess.run(["sh","tools/test-sim-token.sh"],check=True)
     for name in ("check-swrt","check-swrt-network","check-swrt-services"):
         tool(name)
     subprocess.run(["cargo","test","--locked","--manifest-path","companion/backend/Cargo.toml"],check=True)
@@ -88,4 +90,6 @@ if args.rootfs:
 if args.ui:
     os.environ["SWRT_WEB"]=str(args.output.resolve()/"www-sios")
     tool("check-port-ui",args.output)
+    tool("test-sms-editor",args.output/"www-sios")
+    tool("test-lock-plan",args.output/"www-sios")
 print("Verified offline staging only:",args.output)

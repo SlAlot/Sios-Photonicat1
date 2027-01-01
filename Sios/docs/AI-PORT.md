@@ -1,5 +1,9 @@
 # 用 AI 接入一台设备
 
+首次接入多 WAN 计量或定时锁定时，按[最小适配演练](ADAPTER-REGRESSION.md)运行 `python3 tools/check-adapter-lab.py out/adapter-lab`，分别记录模拟 RPC、页面和真机证据。
+
+启用新能力前逐项核对[适配合同与回归用例](ADAPTER-REGRESSION.md)，保留已有机型默认值。
+
 接入和交付必须执行 [AI 通用设备验收](AI-ACCEPTANCE.md)，按目标分别记录资源、运行证据和未测项。
 
 **强制要求**　网络备份和网络聚合必须共用 [Sios 原生策略引擎](NATIVE-MULTIWAN.md)，保留当前 Sios 前端。禁止安装或调用 MWAN3 服务，只允许兼容其 UCI 数据。完整镜像必须通过 `python3 tools/check-native-multiwan.py ROOTFS` 才能交付这两项能力。

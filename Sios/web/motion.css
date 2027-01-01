@@ -82,10 +82,6 @@
   [data-rolling-reading] { overflow: visible; }
   .reading-current, .reading-previous { grid-area: 1 / 1; }
   .reading-previous { position: static; }
-  .sms-page[data-thread] .sms-thread { animation: sios-open-thread 220ms cubic-bezier(.2,.72,.22,1); }
-  .sms-page:not([data-thread]) .sms-inbox { animation: sios-return-inbox 200ms cubic-bezier(.2,.72,.22,1); }
-  @keyframes sios-open-thread { from { opacity: .4; transform: translateX(8px); } }
-  @keyframes sios-return-inbox { from { opacity: .4; transform: translateX(-8px); } }
 }
 @media (prefers-reduced-motion: reduce) {
   .reading-meter-fill, .signal-quality, .signal-state, .signal-neighbor-bars i { transition: none; }
@@ -99,7 +95,7 @@
   :root[data-changing-palette] :where(body, .app-header, .header-inner, .mobile-nav, .tab-bar,
     .page-head, .group, .card, .menu-panel, .settings-page, .login-box, .onboarding-shell,
     .setting-row, .theme-option, .theme-picker .choice-trigger, .form-status, .btn, .toolbar, dialog, input, select, textarea,
-    .traffic-live-chart, .signal-reading, .sms-workspace, .sms-inbox, .sms-thread, .sms-composer) {
+    .traffic-live-chart, .signal-reading) {
     transition: color 220ms ease-out, background-color 220ms ease-out, border-color 220ms ease-out;
   }
 }

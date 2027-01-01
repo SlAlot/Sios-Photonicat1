@@ -204,9 +204,35 @@ export SIOS_CLIENT_ROOT="$(realpath "$NEW_CLIENT_ROOT")"
 
 NEW_CLIENT_ROOT 必须是根目录外的新路径。默认只收集已构建的包，要求唯一匹配的 base-files 和各组件的 ipkg 目录。需要构建时在 Python 命令末尾显式加 --compile，使用 make -j2 构建指定包及其依赖。工具不更新 feeds、不生成整机固件。收集失败必须停止，修复后在新目录重试，禁止混用其他设备二进制文件。基础模式应取消设置 SIOS_CLIENT_ROOT，并明确记录完整识别尚未验收。
 
-## 光影猫一代本地集成测试 · 66a2ecb
+## 光影猫一代本地集成测试 · 960a292
 
-基线为 Sios main 66a2ecb 与设备仓库 405e1c6。沿用设备仓库内的 engine 与 qmodem。未更新线上版本或发布源。此目录包含私有主线内容，发布前须复核授权和差异。
+基线为 Sios main 960a292 与设备本地提交 3bfd0ca。沿用设备仓库内的 engine 与 qmodem。未更新线上版本或发布源。此目录包含私有主线内容，发布前须复核授权和差异。
+
+### 本轮同步与验收
+
+通用流程见 [跨设备适配与回归检查](ADAPTER-REGRESSION.md)。下表针对光影猫，所有读写均须具备对应的登录会话权限。
+
+| 功能与读取 | 写入与权限 | 回读和回退 |
+| --- | --- | --- |
+| 首页 overview.system.traffic 和 rates | 仅 client_access 授权时展示。只读，套餐仍走独立的蜂窝账本 | 按 ifindex 去重，PPPoE 不另计下层网口。切换出口时保留连续接口增量，读数不全时不显示速率。旧账本沿用已知蜂窝量，无法补算升级前的其他出口。旧程序可读取顶层蜂窝字段。 |
+| 无线 wireless、wifi_radios | config_submit 的 wifi 或 wifi_power，合一沿用面板准备与确认流程。只回传 has_key | 核对 config_status、两频段及 wifi_pairing_status。显式分开的主网即使同名也不能联动。未标记的旧配置保留原识别方式。恢复前保存原配置，跨版本回退用升级前的备份。 |
+| 升级 ota_status | 状态核对只读。安装仍需原有授权、镜像校验和确认 | 先验证文件 SHA256 和平台，再读 fwtool 的 imageId。镜像标识由底包、启动区、文件系统和覆盖内容生成，与下载文件 SHA256 分开。重连后比较 bootId、imageId 和 release.imageId，同版本缺证据时保留未知状态，禁止自动重试安装。 |
+| 短信与通知 | 沿用 sms_list、sms_send 等已有授权，测试不得真实发送 | 桌面编辑对话框与移动草稿跨尺寸切换，不加载旧时间线。核对 SIM 尾部填充、网口首次采样和抖动。 |
+| 周期锁频和锁小区 | 仅通用接口和模拟器可验证。光影猫未接本地定时执行器，不声明 lock_schedule，拒绝 lock_schedule_save | 保留原手动操作。不得仅打开页面或权限。 |
+
+在 Sios 根目录执行以下离线检查。OUT 和 LAB 必须是未使用的路径。浏览器测试使用暂存静态文件和模拟接口。镜像测试使用原版底包的解包目录，不生成 OTA。
+
+~~~bash
+python3 tools/verify-port.py aarch64-unknown-linux-musl "$OUT" --swrt
+python3 tools/check-adapter-lab.py "$LAB"
+python3 tools/test-sms-editor.py "$OUT/www-sios"
+python3 tools/test-lock-plan.py "$OUT/www-sios"
+python3 tools/test-swrt-image-id.py "$ORIGINAL_ROOTFS"
+python3 tools/check-swrt-fetch.py "$ORIGINAL_ROOTFS"
+~~~
+
+源码回退须整体回退本轮提交，保持事务引擎、适配器、页面和升级脚本版本一致。上线前仍须在授权的测试机上验证多出口累计量与套餐隔离、断电恢复、双频切换、短信收发、QModem 连续性及实际升级回退。
+
 
 - 通过 flow_acceleration 读取流表和 ethernet_offload。后者仅在打开加速页或刷新时调用 sios-gmac，以 ETHTOOL_GFEATURES 的 active 位读取两个 RK3568 GMAC 的收包校验、IPv4/IPv6 发包校验、TSO 和 TSO6。缺项保留未知。无网卡写入、无模组操作、无后台测量。驱动开启不证明某个连接命中。
 - Linux 6.12.112 的 stmmac 不提供 TC_SETUP_FT。当前适配返回 hardware_flow_supported=false。禁止根据 UCI、流表 flags 或网速宣传硬件 NAT。只允许 off 和 software。须同时有读取、config_submit、config_status 和 flow_acceleration kind，携带 expected 与 revision，回读 running_mode。旧配置仅提示，用户提交前不写。SQM 开启时只允许关闭卸载。

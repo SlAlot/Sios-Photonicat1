@@ -258,6 +258,8 @@ pub(crate) struct Binding {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Wifi {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub paired: Option<bool>,
     pub band: String,
     pub ssid: String,
     pub security: String,
@@ -1260,6 +1262,7 @@ mod tests {
     #[test]
     fn backup_reports_the_exclusion_of_provider_split_profiles() {
         let profile = |band: &str| Wifi {
+            paired: None,
             band: band.into(),
             ssid: "Home".into(),
             security: "none".into(),

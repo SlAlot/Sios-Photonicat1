@@ -91,6 +91,11 @@ fn pair<'a>(db: &Value, ids: &[&'a str]) -> Option<(&'a str, &'a str)> {
     let (a, b) = (one("2g")?, one("5g")?);
     let (first, second) = (&db[a], &db[b]);
     let mode = value(first, "encryption");
+    // Keep pre-marker profiles compatible. An explicit split takes precedence
+    // over matching credentials even when the SSID is identical.
+    if [first, second].iter().any(|row| row.get("sios_pair").is_some_and(|v| v != "1")) {
+        return None;
+    }
     (first["sios_group"].is_null() && second["sios_group"].is_null() && !value(first, "ssid").is_empty()
         && first["ssid"] == second["ssid"]
         && profile_security_supported(&json!("2g"), mode)
@@ -102,6 +107,7 @@ fn revision(ap: &Value) -> String {
     let mut h = DefaultHasher::new();
     for key in [
         "ssid",
+        "sios_pair",
         "encryption",
         "device",
         "network",
@@ -227,6 +233,7 @@ fn describe(db: &Value, status: &Value, config_revision: &str) -> Result<Value> 
             let security = value(ap, "encryption");
             json!({
                 "section":id, "ssid":value(ap,"ssid"), "security":security,
+                "has_key":!matches!(security, "none" | "owe") && valid_key(value(ap, "key")),
                 "radio_id": (radio[".type"]=="wifi-device" && valid_section(value(ap,"device"))).then(||value(ap,"device")),
                 "band":radio["band"], "channel":radio["channel"], "enabled":enabled(db,ap),
                 "active":active(status,ap,id), "broadcast":broadcast(ap),
@@ -385,6 +392,7 @@ pub(crate) fn backup_profiles(
         backup_target(db, band)?;
         let unsupported = || Error::new("unsupported", "主 Wi-Fi 的启停或广播策略不受支持。");
         entries.push(crate::settings_backup::Wifi {
+            paired: ap.get("sios_pair").map(|v| v == "1"),
             band: band.into(),
             ssid: value(ap, "ssid").into(),
             security: security.into(),
@@ -431,7 +439,13 @@ pub(crate) fn restore_profiles(
                 "备份中的主 Wi-Fi 设置与当前设备不兼容。",
             ));
         }
-        plan.set("wireless",id,json!({"ssid":entry.ssid,"encryption":entry.security,"key":entry.key,"disabled":if entry.enabled{"0"}else{"1"},"hidden":if entry.broadcast{"0"}else{"1"}}));
+        let mut values = json!({"ssid":entry.ssid,"encryption":entry.security,"key":entry.key,"disabled":if entry.enabled{"0"}else{"1"},"hidden":if entry.broadcast{"0"}else{"1"}});
+        if let Some(paired) = entry.paired {
+            values["sios_pair"] = json!(if paired { "1" } else { "0" });
+        } else if ap.get("sios_pair").is_some() {
+            plan.delete("wireless", id, Some("sios_pair"));
+        }
+        plan.set("wireless", id, values);
     }
     Ok(plan)
 }
@@ -734,6 +748,7 @@ fn setup_plan(args: &Value, db: &Value) -> Result<Plan> {
         if !key.is_empty() {
             changes["key"] = json!(key);
         }
+        changes["sios_pair"] = json!(if unified { "1" } else { "0" });
         plan.set("wireless", id, changes);
         names.push(ssid);
         credentials.push((security, key));
@@ -822,6 +837,11 @@ pub fn plan(args: &Value, db: &Value) -> Result<Plan> {
     {
         let row = &db[target];
         let mut changes = json!({"ssid":ssid,"encryption":security});
+        if peer.is_none() && matches!(band.as_str(), Some("2g" | "5g"))
+            && (row["ssid"] != ssid || row["encryption"] != security || !key.is_empty())
+        {
+            changes["sios_pair"] = json!("0");
+        }
         if passwordless {
             // An empty string sent to ubus does not create a missing option.
             // Delete any old key explicitly when switching to an open network.
@@ -994,6 +1014,7 @@ mod tests {
         let s = config::Snapshot::new();
         assert!(backup_profiles(&s).unwrap().is_none());
         let profile = crate::settings_backup::Wifi {
+            paired: None,
             band: "5g".into(),
             ssid: "Fixture".into(),
             security: "none".into(),
@@ -1171,6 +1192,31 @@ mod tests {
             assert_eq!(active(&status, &db["main"], "main"), None);
         }
     }
+    #[test]
+    fn independent_rename_does_not_link_equal_credentials() {
+        let mut db = config();
+        db["main"]["ssid"] = json!("Different");
+        let mut args = edit(&db);
+        args["peer_revision"] = json!("");
+        let result = plan(&args, &db).unwrap()
+            .expected(&[("wireless".into(), db.clone())].into()).unwrap();
+        let next = &result["wireless"];
+        assert_eq!(next["other"], db["other"]);
+        assert_eq!(next["main"]["ssid"], next["other"]["ssid"]);
+        assert!(pair(next, &aps(next).unwrap()).is_none());
+        let saved = backup_profiles(&result).unwrap().unwrap();
+        let dst = [("wireless".into(), config())].into();
+        let restored = restore_profiles(&dst, &saved).unwrap().expected(&dst).unwrap();
+        let restored = &restored["wireless"];
+        assert!(pair(restored, &aps(restored).unwrap()).is_none());
+        let mut again = edit(next);
+        again["peer_revision"] = json!("");
+        again["ssid"] = json!("Only 2g");
+        let result = plan(&again, next).unwrap()
+            .expected(&[("wireless".into(), next.clone())].into()).unwrap();
+        assert_eq!(result["wireless"]["other"], db["other"]);
+    }
+
     #[test]
     fn broadcast_preserves_peer_credentials_and_foreign_interfaces() {
         let db = config();

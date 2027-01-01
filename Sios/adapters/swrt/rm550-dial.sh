@@ -42,8 +42,13 @@ rm550_card() {
     for cmd in AT+ICCID AT+CCID; do
         token=$(QMODEM_COLLECT_TESTCASE=0 at "$at_port" "$cmd" 2>/dev/null |
             tr -d '\r' | awk '/^[[:space:]]*\+(ICCID|CCID):/ {
-                sub(/^[^:]+:[[:space:]]*/, ""); gsub(/["[:space:]]/,"")
-                if ($0 ~ /^[0-9]+[Ff]?$/ && length>=18 && length<=22) {sub(/[Ff]$/,""); print;exit}
+                sub(/^[^:]+:[[:space:]]*/, ""); sub(/[[:space:]]+$/, "")
+                if ($0 ~ /^"[^"]+"$/) $0=substr($0,2,length-2)
+                if ($0 ~ /^[[:alnum:]]+$/ && length>=10 && length<=64) {
+                    # Keep embedded letters. Only strip the standard decimal pad.
+                    if (length==20 && $0 ~ /^[0-9]+[Ff]$/) sub(/[Ff]$/,"")
+                    print toupper($0); exit
+                }
             }')
         if [ -n "$token" ]; then
             printf '%s' "$token" | sha256sum | cut -d' ' -f1

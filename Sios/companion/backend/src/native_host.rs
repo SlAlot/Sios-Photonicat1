@@ -363,6 +363,7 @@ impl HostIo for NativeHost {
                 let rows = change["changes"].as_object().ok_or_else(bad)?;
                 for (key, v) in rows {
                     if ![
+                        "sios_pair",
                         "ssid",
                         "key",
                         "encryption",
@@ -380,6 +381,9 @@ impl HostIo for NativeHost {
                         .as_str()
                         .filter(|s| s.len() <= 128 && !s.chars().any(char::is_control))
                         .ok_or_else(bad)?;
+                    if key == "sios_pair" && !matches!(val, "0" | "1") {
+                        return Err(bad());
+                    }
                     let target = if key == ".radioDisabled" {
                         format!("wireless.{radio}.disabled")
                     } else if key == ".radioChannel" {

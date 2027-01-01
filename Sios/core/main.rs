@@ -5,6 +5,7 @@ mod platform;
 mod policy;
 use policy::BOARD;
 mod provider;
+mod lock_schedule;
 #[cfg(feature = "swrt")]
 #[path = "../adapters/swrt/mod.rs"]
 mod swrt;
@@ -89,10 +90,19 @@ fn invoke(method: &str, mut input: Value) -> Result<Value> {
         platform::access(&token, "agent_action")?;
     }
     if provider::handles(method) {
-        let grants: Vec<_> = ["wireless", "wired", "cellular", "client_access", "hardware_status"]
+        let mut grants: Vec<_> = ["wireless", "wired", "cellular", "client_access", "hardware_status"]
             .into_iter()
             .filter(|m| (method == "overview" || (method=="hardware_save" && *m=="hardware_status")) && allowed(m) && platform::access(&token, m).is_ok())
             .collect();
+        if method == "panel_control" && input["method"] == "lock_schedule_save"
+        {
+            for read in ["cellular", "panel_read"] {
+                if allowed(read) && provider::handles(read) {
+                    platform::access(&token, read)?;
+                    grants.push(read);
+                }
+            }
+        }
         let mut result = provider::invoke(method, &input, &token, &grants)?;
         if method=="overview" || method=="hardware_status" || method=="hardware_save" {
             let read = method=="hardware_status" || grants.contains(&"hardware_status");

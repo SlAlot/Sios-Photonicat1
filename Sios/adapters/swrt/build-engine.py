@@ -126,8 +126,11 @@ edit('main','let mut timer=reboot_schedule::Timer::default();','std::thread::spa
 
 with (work/'src/pcat.rs').open('a') as f:f.write('\n'+(here/'quota.rs').read_text())
 edit('main','"cellular_quota_save" => Err(air6::unsupported()),','"cellular_quota_save" => air6_quota::configure(&args),')
-# Use the same directional ledger as quota. The companion only supplies totals.
-edit('main','"traffic": system["traffic"]','"traffic": air6_traffic::status()')
+# Reuse the companion meter. Keep the board's reset schedule and quota ownership.
+shutil.copyfile(here.parents[1]/'companion/backend/src/wan_meter.rs',work/'src/wan_meter.rs')
+edit('air6_traffic','#[path = "../../companion/backend/src/wan_meter.rs"]','#[path = "wan_meter.rs"]')
+edit('main','    let mut result = json!({\n        "version": VERSION, "config_revision":','    let (traffic,rates)=air6_traffic::overview();\n    let mut result = json!({\n        "version": VERSION, "config_revision":')
+edit('main','"traffic": system["traffic"], "rates": system["network"]["rates"]','"traffic": traffic, "rates": rates')
 edit('main','Some("sample-air6-traffic")','Some("swrt-traffic")')
 edit('panel','"subscription":radio["subscription"],"sessionQos":radio["sessionQos"]',
      '"subscription":radio["subscription"],"sessionQos":radio["sessionQos"],"qosState":radio["qosState"]')
@@ -137,10 +140,7 @@ edit('air6_traffic','''    if !crate::air6::firmware() {
     }''','')
 edit('air6_traffic','/run/sios-air6-traffic','/var/run/sios-swrt-traffic',2)
 edit('air6_traffic','/etc/sios-air6-traffic','/etc/sios-swrt-traffic')
-section('air6_traffic','fn counters()', 'pub(super) fn device_counters', '''fn counters()->Option<Counters>{
-    device_counters(&crate::pcat::quota_target()?.0)
-}
-''')
+section('air6_traffic','fn counters()', 'pub(super) fn device_counters', (here/'wan.rs').read_text())
 edit('air6_quota','const INTERFACE: &str = "network.interface.modem5g";','')
 edit('air6_quota','/etc/sios-air6-quota','/etc/sios-swrt-quota')
 edit('air6_quota','/run/sios-air6-quota-hold','/var/run/sios-swrt-quota-hold')

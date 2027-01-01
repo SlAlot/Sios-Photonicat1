@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as temp:
         shutil.copytree(root/name,work/name)
     for name in ['Cargo.toml','Cargo.lock']:
         shutil.copy2(root/name,work/name)
-    profile = dict(methods=sorted(methods),kinds=sorted(kinds),bands=['5g'],features=['clients'])
+    profile = dict(methods=sorted(methods),kinds=sorted(kinds),bands=['5g'],features=['clients','lock_schedule'])
     (work/'adapters/provider.json').write_text(json.dumps(profile))
     path = str(work/'mock.sock')
     env = dict(os.environ, SIOS_PROVIDER_SOCKET=path, PATH=temp+':'+os.environ['PATH'])
@@ -79,6 +79,11 @@ esac
                 for op in row['rules']['operations']:
                     args=dict(method=op)
                     if row['method']=='panel_control':args['payload']='{}'
+                    if op=='lock_schedule_save':
+                        count=len(seen)
+                        assert rpc('panel_control',args)['error']['code']=='invalid_input'
+                        assert len(seen)==count
+                        args['payload']=json.dumps(dict(modem='slot1',previous=[],rules=[]))
                     assert rpc(row['method'],args)['ok'],op
         assert rpc('panel_read',dict(method='host_execute'))['error']['code']=='invalid_input'
         assert rpc('panel_control',dict(method='at_execute',payload='[]'))['error']['code']=='invalid_input'

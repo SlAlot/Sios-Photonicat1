@@ -1,3 +1,10 @@
+attach_image_id() {
+    jq -e --slurpfile meta "$DIR/sios-meta" '
+        del(.imageId) | $meta[0].imageId as $id |
+        if ($id | type) == "string" and ($id | test("^[0-9a-f]{64}$"))
+        then .imageId=$id else . end' "$RELEASE" > "$DIR/id.new" || fail '固件元数据无效'
+    mv "$DIR/id.new" "$RELEASE"
+}
 # Sourced by swrt-upgrade, under the same lock and with the same final
 # sysupgrade checks as an online release. Uploading never installs an image.
 check_local() {

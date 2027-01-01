@@ -116,6 +116,8 @@ pub struct Accounting {
     date: Option<Date>,
     today: u64,
     month: u64,
+    today_split: (u64, u64),
+    month_split: (u64, u64),
     baseline: Option<(String, u64, u64)>,
     clock_valid: bool,
     pub persistence_ok: bool,
@@ -157,7 +159,22 @@ impl Accounting {
         };
         let today = v["todayBytes"].as_u64().ok_or_else(bad)?;
         let month = v["monthBytes"].as_u64().ok_or_else(bad)?;
+        let split = |period: &str, total: u64| -> Result<(u64, u64)> {
+            let down = v.get(format!("{period}DownBytes"));
+            let up = v.get(format!("{period}UpBytes"));
+            if down.is_none() && up.is_none() {
+                return Ok((0, 0));
+            }
+            let down = down.and_then(Value::as_u64).ok_or_else(bad)?;
+            let up = up.and_then(Value::as_u64).ok_or_else(bad)?;
+            if down.checked_add(up).is_none_or(|sum| sum > total) {
+                return Err(bad());
+            }
+            Ok((down, up))
+        };
         Ok(Self {
+            today_split: split("today", today)?,
+            month_split: split("month", month)?,
             budget: Budget::decode(&v["budget"])?,
             date,
             today,
@@ -168,24 +185,26 @@ impl Accounting {
     }
     pub fn checkpoint(&self) -> Result<Vec<u8>> {
         serde_json::to_vec(&json!({"version":1,"date":self.date.map(Date::text),"todayBytes":self.today,"monthBytes":self.month,
+            "todayDownBytes":self.today_split.0,"todayUpBytes":self.today_split.1,
+            "monthDownBytes":self.month_split.0,"monthUpBytes":self.month_split.1,
             "budget":self.budget.public(self.month,false)})).map_err(|_| bad())
     }
     pub fn configure(&mut self, next: Budget) {
         if self.budget.start != next.start {
             self.month = 0;
+            self.month_split = (0, 0);
         }
         self.budget = next;
     }
     pub fn sample(&mut self, date: Option<Date>, counters: Option<(&str, u64, u64)>) -> Result<()> {
-        self.clock_valid = date.is_some_and(|d| self.date.is_none_or(|old| d >= old));
-        let mut delta = 0;
+        let mut delta = (0, 0);
         if let Some((name, rx, tx)) = counters {
             if let Some((old_name, old_rx, old_tx)) = &self.baseline {
                 if name == old_name {
                     if let (Some(down), Some(up)) =
                         (rx.checked_sub(*old_rx), tx.checked_sub(*old_tx))
                     {
-                        delta = down.checked_add(up).ok_or_else(bad)?;
+                        delta = (down, up);
                     }
                 }
             }
@@ -193,6 +212,11 @@ impl Accounting {
         } else {
             self.baseline = None;
         }
+        self.record(date, counters.is_some(), delta)
+    }
+    fn record(&mut self, date: Option<Date>, observed: bool, (down, up): (u64, u64)) -> Result<()> {
+        let delta = down.checked_add(up).ok_or_else(bad)?;
+        self.clock_valid = date.is_some_and(|d| self.date.is_none_or(|old| d >= old));
         if !self.clock_valid {
             return Ok(());
         }
@@ -200,15 +224,22 @@ impl Accounting {
         if let Some(old) = self.date {
             if d.cycle(self.budget.start) != old.cycle(self.budget.start) {
                 self.month = 0;
+                self.month_split = (0, 0);
             }
             if d != old {
                 self.today = 0;
+                self.today_split = (0, 0);
             }
         }
         self.date = Some(d);
-        self.today = self.today.checked_add(delta).ok_or_else(bad)?;
+        let today = self.today.checked_add(delta).ok_or_else(bad)?;
         self.month = self.month.checked_add(delta).ok_or_else(bad)?;
-        self.observed = counters.is_some();
+        self.today = today;
+        for pair in [&mut self.today_split, &mut self.month_split] {
+            pair.0 += down;
+            pair.1 += up;
+        }
+        self.observed = observed;
         Ok(())
     }
     pub fn public(&self) -> Value {
@@ -220,5 +251,71 @@ impl Accounting {
     pub fn limit(&self) -> Value {
         self.budget
             .public(self.month, self.clock_valid && self.observed)
+    }
+}
+
+/// Opt-in adapter for simultaneous uplinks. Persist the two checkpoints separately.
+#[derive(Default)]
+pub struct MultiWan {
+    previous: crate::wan_meter::Sample,
+    partial: bool,
+    all: Accounting,
+    cellular: Accounting,
+}
+impl MultiWan {
+    pub fn restore(all: &[u8], cellular: &[u8]) -> Result<Self> {
+        Ok(Self {
+            all: Accounting::restore(all)?,
+            cellular: Accounting::restore(cellular)?,
+            ..Self::default()
+        })
+    }
+    pub fn checkpoint(&self) -> Result<(Vec<u8>, Vec<u8>)> {
+        Ok((self.all.checkpoint()?, self.cellular.checkpoint()?))
+    }
+    pub fn sample(
+        &mut self,
+        date: Option<Date>,
+        now: crate::wan_meter::Sample,
+    ) -> Result<crate::wan_meter::Change> {
+        let change = now.delta(&self.previous);
+        self.previous = now;
+        let mut all = self.all.clone();
+        let mut cellular = self.cellular.clone();
+        for (ledger, pair) in [(&mut all, change.all), (&mut cellular, change.cellular)] {
+            let (down, up) = pair.unwrap_or_default();
+            ledger.record(date, pair.is_some(), (down, up))?;
+        }
+        self.partial = change.partial;
+        self.all = all;
+        self.cellular = cellular;
+        Ok(change)
+    }
+    pub fn public(&self) -> Value {
+        let mut value = self.all.public();
+        value["source"] = json!("multi-wan-counter-delta");
+        value["partialSample"] = json!(self.partial);
+        value["observed"] = json!(self.all.observed);
+        if self.all.clock_valid && self.all.observed {
+            for (period, total, (down, up)) in [
+                ("today", self.all.today, self.all.today_split),
+                ("month", self.all.month, self.all.month_split),
+            ] {
+                value[format!("{period}DownBytes")] = json!(down);
+                value[format!("{period}UpBytes")] = json!(up);
+                value[format!("{period}Partial")] = json!(down + up < total);
+            }
+        }
+        value
+    }
+    pub fn set_persistence_ok(&mut self, ok: bool) {
+        self.all.persistence_ok = ok;
+        self.cellular.persistence_ok = ok;
+    }
+    pub fn cellular(&self) -> &Accounting {
+        &self.cellular
+    }
+    pub fn configure_cellular(&mut self, budget: Budget) {
+        self.cellular.configure(budget);
     }
 }

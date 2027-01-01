@@ -1,4 +1,7 @@
-//! Sample the same default outlet shown on the dashboard independently of RPC calls.
+//! Sample independent L3 outlets. Only cellular bytes count toward the data plan.
+#[path = "../../companion/backend/src/wan_meter.rs"]
+mod wan_meter;
+use wan_meter::{Sample, Counters};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{self, OpenOptions};
@@ -119,20 +122,21 @@ struct MonthlyWindow {
     next: ChinaMinute,
 }
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
-pub(super) struct Counters {
-    device: String,
-    ifindex: u64,
-    rx: u64,
-    tx: u64,
+// Retain the flat legacy cellular fields for upgrades and rollback.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+struct Ledgers {
+    #[serde(flatten)]
+    cell: Totals,
+    #[serde(default)]
+    all: Option<Totals>,
 }
 
-impl Counters {
-    fn split_delta(&self, previous: &Self) -> Option<(u64, u64)> {
-        if self.device != previous.device || self.ifindex != previous.ifindex {
-            return None;
+impl Ledgers {
+    fn from_legacy(mut self) -> Self {
+        if self.all.is_none() {
+            self.all = Some(self.cell.clone());
         }
-        Some((self.rx.checked_sub(previous.rx)?, self.tx.checked_sub(previous.tx)?))
+        self
     }
 }
 
@@ -211,7 +215,15 @@ struct Reading {
     #[serde(default)]
     quota: crate::air6_quota::Enforcement,
     uptime: f64,
-    totals: Totals,
+    totals: Ledgers,
+    #[serde(default)]
+    all_observed: bool,
+    #[serde(default)]
+    all_valid: bool,
+    #[serde(default)]
+    partial: bool,
+    #[serde(default)]
+    rates: Option<Value>,
     observed: bool,
     clock_valid: bool,
     persistence_ok: bool,
@@ -241,10 +253,13 @@ pub(super) fn uptime() -> Option<f64> {
         .ok()
 }
 
-fn counters() -> Option<Counters> {
+fn counters() -> (Sample,bool,bool) {
+    let mut sample = Sample::default();
     let routes = crate::network::routes();
-    let dev = routes["ipv4"].as_str().or(routes["ipv6"].as_str())?;
-    device_counters(dev)
+    let cell = routes["ipv4"].as_str().or(routes["ipv6"].as_str()).and_then(device_counters);
+    let observed = cell.is_some();
+    if let Some(c) = cell { sample.insert(c,true); }
+    (sample,observed,false)
 }
 
 pub(super) fn device_counters(dev: &str) -> Option<Counters> {
@@ -259,7 +274,7 @@ pub(super) fn device_counters(dev: &str) -> Option<Counters> {
     let ifindex = read("ifindex")?;
     let rx = read("statistics/rx_bytes")?;
     let tx = read("statistics/tx_bytes")?;
-    (read("ifindex")? == ifindex).then(|| Counters {
+    (ifindex != 0 && read("ifindex")? == ifindex).then(|| Counters {
         device: dev.into(),
         ifindex,
         rx,
@@ -293,12 +308,25 @@ pub(super) fn save(path: &str, value: &impl Serialize, durable: bool) -> io::Res
 }
 
 pub fn status() -> Value {
-    let Some(reading) = load::<Reading>(LIVE) else {
-        return Value::Null;
-    };
+    load::<Reading>(LIVE).map_or(Value::Null, |r| report(&r, false))
+}
+
+pub fn overview() -> (Value, Value) {
+    let Some(r) = load::<Reading>(LIVE) else { return (Value::Null, Value::Null) };
+    let all = report(&r, true);
+    let rates = if all["stale"] == false && r.all_observed && !r.partial {
+        r.rates.unwrap_or_default()
+    } else { Value::Null };
+    (all, rates)
+}
+
+fn report(reading: &Reading, all: bool) -> Value {
     let current = uptime().is_some_and(|now| (0.0..=15.0).contains(&(now - reading.uptime)));
-    let totals = reading.totals;
-    let valid = reading.clock_valid
+    let (totals, clock, observed) = if all {
+        let Some(t) = reading.totals.all.as_ref() else { return Value::Null; };
+        (t, reading.all_valid, reading.all_observed)
+    } else { (&reading.totals.cell, reading.clock_valid, reading.observed) };
+    let valid = clock
         && totals.date != 0
         && local_date(unsafe { libc::time(std::ptr::null_mut()) }) == Some(totals.date);
     json!({"todayBytes":valid.then_some(totals.today),"monthBytes":valid.then_some(totals.month),
@@ -310,7 +338,7 @@ pub fn status() -> Value {
         "todayPartial":totals.today != totals.today_rx.saturating_add(totals.today_tx),
         "nextMonthlyReset":totals.monthly_window.map(|window| window.next.label()),
         "startedDate":(totals.started != 0).then(|| date_label(totals.started)),
-        "quota":reading.quota, "observed":reading.observed, "stale":!current || !valid,"persistenceOk":reading.persistence_ok})
+        "quota":reading.quota, "observed":observed, "partialSample":all && reading.partial, "stale":!current || !valid,"persistenceOk":reading.persistence_ok})
 }
 
 fn date_label(date: u32) -> String {
@@ -344,53 +372,59 @@ pub fn run() -> io::Result<()> {
         libc::signal(libc::SIGTERM, stop as *const () as libc::sighandler_t);
         libc::signal(libc::SIGINT, stop as *const () as libc::sighandler_t);
     }
-    let mut saved: Totals = load(SAVED).unwrap_or_default();
+    let mut saved = load::<Ledgers>(SAVED).unwrap_or_default().from_legacy();
     let mut reading = Reading {
         quota: Default::default(),
         uptime: 0.0,
         totals: load::<Reading>(LIVE)
-            .map(|reading| reading.totals)
+            .map(|reading| reading.totals.from_legacy())
             .unwrap_or_else(|| saved.clone()),
+        rates: None, partial: true, all_valid: false, all_observed: false,
         observed: false,
         clock_valid: false,
         persistence_ok: true,
     };
-    let mut previous: Option<Counters> = None;
+    let mut previous = Sample::default();
+    let mut last = Instant::now();
+    let mut incomplete = true;
     let mut checkpoint = Instant::now();
     while !STOP.load(Ordering::Relaxed) {
         let now = unsafe { libc::time(std::ptr::null_mut()) };
-        let current = counters();
+        let (current, cell_seen, missing) = counters();
+        let taken = Instant::now();
         let limits = crate::air6_quota::limits().ok();
         let schedule = limits
             .as_ref()
             .map(|limits| limits.monthly_reset)
-            .or_else(|| reading.totals.monthly_window.map(|window| window.schedule))
+            .or_else(|| reading.totals.cell.monthly_window.map(|window| window.schedule))
             .unwrap_or_default();
         // At each reset the counter delta straddling that boundary is discarded only
         // for the period being reset. Missing samples and counter resets have no delta.
-        let delta = current
-            .as_ref()
-            .zip(previous.as_ref())
-            .and_then(|(now, old)| now.split_delta(old));
+        let mut delta = current.delta(&previous);
+        delta.partial |= missing || incomplete;
+        reading.rates = delta.rates(taken.duration_since(last));
+        reading.partial = delta.partial;
+        last = taken;
+        incomplete = missing;
         reading.uptime = uptime().unwrap_or(0.0);
-        reading.observed = current.is_some();
-        reading.clock_valid =
-            local_date(now)
-                .zip(ChinaMinute::at(now))
-                .is_some_and(|(date, china)| {
-                    reading
-                        .totals
-                        .record_split(date, china, schedule, reading.observed, delta)
-                });
+        reading.observed = cell_seen;
+        reading.all_observed = current.len() > 0;
+        let time = local_date(now).zip(ChinaMinute::at(now));
+        reading.clock_valid = time.is_some_and(|(date, china)| reading.totals.cell
+            .record_split(date, china, schedule, cell_seen, delta.cellular));
+        reading.all_valid = time.is_some_and(|(date, china)| reading.totals.all
+            .get_or_insert_with(Totals::default)
+            .record_split(date, china, schedule, reading.all_observed, delta.all));
         let quota =
-            crate::air6_quota::enforce(limits.as_ref(), &reading.totals, reading.clock_valid);
+            crate::air6_quota::enforce(limits.as_ref(), &reading.totals.cell, reading.clock_valid);
         let threshold_changed = quota.reason != reading.quota.reason;
         reading.quota = quota;
-        previous = if reading.clock_valid { current } else { None };
+        previous = if reading.all_valid { current } else { Sample::default() };
         if threshold_changed
             || checkpoint.elapsed() >= CHECKPOINT
-            || ((saved.date != reading.totals.date
-                || saved.monthly_window != reading.totals.monthly_window)
+            || ((saved.cell.date != reading.totals.cell.date
+                || saved.all.as_ref().map(|t| (t.date,t.monthly_window)) != reading.totals.all.as_ref().map(|t| (t.date,t.monthly_window))
+                || saved.cell.monthly_window != reading.totals.cell.monthly_window)
                 && reading.persistence_ok)
         {
             if reading.totals != saved {
