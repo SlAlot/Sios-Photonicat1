@@ -182,7 +182,11 @@ function wifiStep({call,apply,configure,confirm,outlet,reload,setPrimary}){
       const group=el('section',{class:'guide-panel guide-band'},el('div',{class:'guide-band-title'},el('h3',{},label),el('small',{},caption)),ssidField,key.row);
       return {group,ssid,key};
     }
-    const independent=rows.map(row=>fields(names[row.band],row.band==='2g'?'覆盖更远':'近距离高速',row.ssid));
+    const independent=rows.map(row=>{
+      const item=fields(names[row.band],row.band==='2g'?'覆盖更远':'近距离高速',row.ssid);
+      if(row.security==='none')item.key.input.placeholder='当前未加密，请设置密码';
+      return item;
+    });
     const shared=fields('统一 Wi-Fi','2.4 + 5 GHz',rows[0]?.ssid);
     let sharedEdited=false;
     if(combined&&independent[1]){
@@ -193,8 +197,14 @@ function wifiStep({call,apply,configure,confirm,outlet,reload,setPrimary}){
       independent[1].ssid.value=trimmed.join('')+suffix;
     }
     shared.group.addEventListener('input',()=>{sharedEdited=true;});
-    const form=el('form',{class:'guide-form','data-operation':'onboarding-wifi'},switchRow,editor,
-      hint('留空保留原密码，新密码需 8–63 字节。'),
+    const openBands=rows.filter(row=>row.security==='none').map(row=>names[row.band]);
+    if(openBands.length)shared.key.input.placeholder='请设置共用密码';
+    const passwordHint=hint(openBands.length?'沿用当前设置会保留免密网络。':'留空保留原密码，新密码需 8–63 字节。');
+    const form=el('form',{class:'guide-form','data-operation':'onboarding-wifi'},
+      ...(openBands.length?[guideNote(openBands.join('、')+' 尚未设置 Wi-Fi 密码',
+        '启用后，附近的人可以直接连接。建议现在设置 8–63 字节的无线密码，并在下一步设置独立的管理密码。')]:[]),
+      switchRow,editor,
+      passwordHint,
       el('div',{class:'guide-form-actions'},save,check,reread),status);
     form.addEventListener('input',availability);
     function paint(){
@@ -236,6 +246,11 @@ function wifiStep({call,apply,configure,confirm,outlet,reload,setPrimary}){
       storeLocal(wifiJob,null);
       needsRead=!['applied','saved','unverified'].includes(task.state)||!matches;
       verified=!needsRead;
+      if(verified&&openBands.length&&rows.every(row=>fresh.some(item=>item.section===row.section&&item.security&&item.security!=='none'))){
+        form.querySelector('.guide-note')?.remove();
+        passwordHint.textContent='请使用新密码连接 Wi-Fi。';
+        for(const item of [...independent,shared])item.key.input.placeholder='已设置密码';
+      }
       availability();
       if(needsRead){
         throw new Error((task.message||'无线配置未按预期应用。')+' 请重新读取配置后再继续。');

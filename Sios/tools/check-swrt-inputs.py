@@ -72,8 +72,11 @@ else:
         for name in ['unsquashfs','mksquashfs']:
             if not shutil.which(name):
                 errors.append('Missing command '+name)
-    base = root/'out/swrt-base'/f'immortalwrt-photonicat-1-{fs}-sysupgrade-2.3.img.gz'
-    pinned(base, BASES[fs], str(base.relative_to(root)))
+    cache = Path(os.getenv('SWRT_BASE_DIR') or root/'out/swrt-base')
+    if not cache.is_absolute():
+        errors.append('SWRT_BASE_DIR must be absolute')
+    base = cache/f'immortalwrt-photonicat-1-{fs}-sysupgrade-2.3.img.gz'
+    pinned(base, BASES[fs], str(base))
 if errors:
     sys.exit('Firmware input check failed (docs/SWRT.md)\n- '+'\n- '.join(errors))
 print('Input paths and pinned base/QMIThread hashes checked. Platform, engine and offline caches still require build verification.')

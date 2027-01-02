@@ -36,7 +36,7 @@ config_foreach(){ :; }
 config_get(){
     local val
     case "$3" in
-        name) val=RM550V-GL;;
+        name) val="$model";;
         manufacturer) val=quectel;;
         platform) val=qualcomm;;
         at_port) val=/dev/fake;;
@@ -55,7 +55,7 @@ uci(){
     [ "$scenario" != uci_error ] || [ "$ticks" -eq 0 ] || return 1
     case "$3" in
         qmodem.slot.sios_nr_measurements) [ "$scenario" = optout ] && echo 0 || return 1;;
-        qmodem.slot.name) echo RM550V-GL;;
+        qmodem.slot.name) echo "$model";;
         qmodem.slot.state) echo enabled;;
         qmodem.main.enable_dial|qmodem.slot.enable_dial) echo "$enabled";;
         network.slot.modem_config|network.slotv6.modem_config) echo slot;;
@@ -69,7 +69,7 @@ ubus(){
                 empty) echo '{"up":false,"available":true,"autostart":true}';;
                 ifdown) echo '{"up":false,"available":true,"autostart":false}';;
                 unknown) return 1;;
-                *) echo '{"up":true,"available":true,"autostart":true,"ipv4-address":[{"address":"192.0.2.1"}]}';;
+                *) echo '{"up":true,"l3_device":"wwan1","available":true,"autostart":true,"ipv4-address":[{"address":"192.0.2.1"}]}';;
             esac;;
         mwan3) printf '{"interfaces":{"slot":{"up":true,"enabled":true,"running":true,"status":"%s"}}}\n' "$health";;
         *) return 1;;
@@ -125,12 +125,30 @@ sleep(){
             alive=1;;
         10)
             ticks=$((ticks+1))
-            [ "$ticks" -le 23 ] || exit 82
-            if [ "$(wc -l <attempts)" -ge 2 ]; then
+            [ "$ticks" -le 36 ] || exit 82
+            if [ "$scenario" = path_cooldown ]; then
+                [ "$ticks" -lt 32 ] || rm -f run/slot_dir/generation
+            elif [ "$(wc -l <attempts)" -ge 2 ]; then
                 rm -f run/slot_dir/generation
                 return
             fi
             case "$scenario" in
+                path_*)
+                    stamp=$((ticks*10)); echo "$stamp.00 0" > uptime
+                    since=1; reason=probe_failed; dev=wwan1; addr=192.0.2.1; success=false; timeout=true
+                    case "$scenario" in
+                        path_recovered) [ "$ticks" != 9 ] || success=true;;
+                        path_old) stamp=$((stamp-32));;
+                        path_unknown) timeout=false;;
+                        path_wired) dev=eth0;;
+                        path_renumber) [ "$ticks" -lt 8 ] || addr=192.0.2.5;;
+                        path_switch) [ "$ticks" != 12 ] || echo wwan2 > nic;;
+                        path_hold) [ "$ticks" != 12 ] || : > hold/slot;;
+                        path_no_route) reason=no_route;;
+                        path_interrupted) [ "$ticks" -lt 6 ] || since=55;;
+                        path_cooldown) :;;
+                    esac
+                    printf '{"interfaces":{"slot":{"up":true,"status":"offline","reason":"%s","cell_probe":{"since":%d,"device":"%s","source":"%s","stamp":%d,"timeout":%s,"success":%s}}}}' "$reason" "$since" "$dev" "$addr" "$stamp" "$timeout" "$success" > multiwan.json;;
                 same_slot) card_input=2;;
                 change|manual) card_input=2; slot_input=2; echo wwan2 >nic;;
                 removed) sim_input='NOT INSERTED'; card_input=2; slot_input=2; echo wwan2 >nic;;
@@ -145,9 +163,11 @@ sleep(){
                 flight) : > flight;;
                 stale) rm -f run/slot_dir/generation;;
             esac
-            if [ "$ticks" -ge 16 ]; then rm -f run/slot_dir/generation; fi;;
+            if [ "$scenario" != path_cooldown ] && [ "$ticks" -ge 16 ]; then rm -f run/slot_dir/generation; fi;;
     esac
 }
+model=RM550V-GL
+if [ "$scenario" = path_other ]; then model=RM520N-GL; fi
 ticks=0 prep=0 alive=1 enabled=1 card_input=1 slot_input=1 health=online sim_input=READY
 [ "$scenario" != manual ] || manual2=private.example
 dial
@@ -157,13 +177,13 @@ echo "$ticks" >ticks
 '''
 with tempfile.TemporaryDirectory() as td:
     work=Path(td)
-    for old,new in [('/sys/class/net/', 'sys/'),('/tmp/cache_', 'tmp/cache_'),
+    for old,new in [('/sys/class/net/', 'sys/'),('/tmp/sios-multiwan.json','multiwan.json'),('/proc/uptime','uptime'),('/etc/init.d/sios-multiwan','./quectel-CM-M'),('/tmp/cache_', 'tmp/cache_'),
                     ('/var/run/sios-flight-resume','flight'),('/var/run/sios-swrt-quota-hold/','hold/'),
                     ('/usr/bin/quectel-CM-M','./quectel-CM-M'),
                     ('/usr/libexec/qmodem-host-ipv4-owner','./no-owner')]:
         script=script.replace(old,new)
     (work/'check').write_text(script)
-    for case in ['healthy','already','busy','invalid','optout','timeout','change','manual','same_slot','removed','exit','lost','offline','paused','brief','transient','unknown','uci_error','ifdown','disable','flight','stale']:
+    for case in ['path_lost','path_no_route','path_interrupted','path_cooldown','path_other','path_old','path_unknown','path_wired','path_renumber','path_switch','path_hold','path_recovered','healthy','already','busy','invalid','optout','timeout','change','manual','same_slot','removed','exit','lost','offline','paused','brief','transient','unknown','uci_error','ifdown','disable','flight','stale']:
         wd=work/case
         wd.mkdir()
         (wd/'apns.json').symlink_to(home/'apns.json')
@@ -183,11 +203,18 @@ with tempfile.TemporaryDirectory() as td:
         if case=='exit':expected.append('wwan2 1')
         if case=='offline':
             assert 'call mwan3 status' not in dial and calls==['wwan1 1'],calls
-        if case=='lost':
+        if case=='path_cooldown':
+            expected.append('wwan1 1')
+            assert int((wd/'ticks').read_text())==32,case
+        if case in ('lost','path_lost','path_other'):
             expected.append('wwan1 1')
             assert int((wd/'ticks').read_text())==13,case
         assert calls==expected and len(calls)==len(args),(case,calls,len(args))
         selected=(wd/'chosen').read_text().splitlines()
+        if case=='path_other':
+            assert selected==['manual','manual'],selected
+            print('PASS ARM64 ash',case)
+            continue
         assert selected[0]=='3gnet',case
         if len(calls)>1:
             assert selected[1]==('manual' if case=='manual' else 'cmnet' if case in ('removed','change','same_slot') else '3gnet'),case

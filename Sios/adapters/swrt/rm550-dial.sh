@@ -57,6 +57,89 @@ rm550_card() {
     done
 }
 
+# Consume native IPv4 probes only. Status, source and netifd must describe
+# the same CM session. Unknown/stale results cannot trigger a redial.
+sios_path_sample() {
+    local live="$1" now
+    [ "$bridge_enabled" != 1 ] && [ "$pdp_type" != ipv6 ] || return 1
+    [ -f /tmp/sios-multiwan.json ] && [ -O /tmp/sios-multiwan.json ] && [ ! -L /tmp/sios-multiwan.json ] || return 1
+    read -r now _ < /proc/uptime || return 1
+    jq -er --arg key "$interface_name" --arg dev "$modem_netcard" --argjson live "$live" --argjson now "$now" '
+        .interfaces[$key] as $r | $r.cell_probe as $p |
+        select($live.up == true and $live.autostart == true and $live.available == true
+          and $live.pending != true and $live.l3_device == $dev and $dev != ""
+          and $p.device == $dev and $p.source == $live["ipv4-address"][0].address
+          and ($p.source | type) == "string" and $p.source != "0.0.0.0"
+          and $r.up == true and ($p.stamp | type) == "number"
+          and $p.stamp <= $now and ($now - $p.stamp) < 15) |
+        if $p.success == true then "up"
+        elif $p.timeout == true and $p.success == false and $r.status == "offline"
+          and $r.reason == "probe_failed" and ($p.since|type) == "number"
+          and $p.since <= $p.stamp then "\($p.source)/\($p.since) \($p.stamp)"
+        else empty end' /tmp/sios-multiwan.json 2>/dev/null
+}
+
+sios_cm_allowed() {
+    rm550_current && ! rm550_paused && [ ! -e /var/run/sios-flight-resume ] &&
+        [ "$(uci -q get qmodem.main.enable_dial)" = 1 ] &&
+        [ "$(uci -q get "qmodem.$modem_config.state")" = enabled ] &&
+        [ "$(uci -q get "qmodem.$modem_config.enable_dial")" = 1 ] &&
+        [ "$(uci -q get "qmodem.$modem_config.name" | tr A-Z a-z)" = "$(printf '%s' "$rm550_model" | tr A-Z a-z)" ] &&
+        [ -n "$rm550_model" ] &&
+        [ "$(uci -q get "network.$interface_name.modem_config")" = "$modem_config" ]
+}
+
+sios_path_due() {
+    local sample stamp src live
+    sample=$(sios_path_sample "$1") || sample=""
+    case "$sample" in
+        up) path_losses=0; path_good=$((path_good+1))
+            [ "$path_good" -lt 3 ] || path_limit=12
+            return 1;;
+        "") path_losses=0; path_good=0; return 1;;
+    esac
+    path_good=0
+    stamp=${sample##* }
+    src=${sample% *}
+    case "$stamp" in ''|*[!0-9]*) path_losses=0; return 1;; esac
+    if [ "$src" != "$path_src" ] || [ "$stamp" -le "$path_stamp" ] ||
+        [ $((stamp-path_stamp)) -gt 22 ]; then path_losses=0; fi
+    path_stamp=$stamp; path_src=$src
+    path_losses=$((path_losses+1))
+    [ "$path_losses" -ge "$path_limit" ] || return 1
+    path_losses=0
+    # Re-read after the timeout window. Do not interrupt manual stop, SIM
+    # replacement, quota hold, a changed port or a recovered path.
+    live=$(ubus -t 4 call "network.interface.$interface_name" status 2>/dev/null) || return 1
+    [ "$(sios_path_sample "$live")" = "$sample" ] &&
+        sios_cm_allowed && qmodem_port_owned "$modem_config" "$at_port" &&
+        [ "$("$SCRIPT_DIR/modem_netdev.sh" "$modem_config")" = "$modem_netcard" ] || return 1
+    path_limit=90
+    m_debug "persistent cellular IPv4 outage, retrying this data call"
+    return 0
+}
+
+# Other QModem CM models keep their own SIM, APN and AT behavior.
+sios_cm_watch() {
+    local pid="$1" live path_losses=0 path_good=0 path_src="" path_stamp=0
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 10
+        rm550_current || return 0
+        kill -0 "$pid" 2>/dev/null || break
+        if ! sios_cm_allowed || ! qmodem_port_owned "$modem_config" "$at_port"; then
+            path_losses=0; path_good=0; continue
+        fi
+        live=$(ubus -t 4 call "network.interface.$interface_name" status 2>/dev/null) || live=""
+        if sios_path_due "$live"; then
+            rm550_current && wwan_hang || return 0
+            wait "$pid" 2>/dev/null || :
+            return 75
+        fi
+    done
+    wait "$pid" 2>/dev/null || :
+    return 0
+}
+
 # 0 healthy, 1 definite outage, 2 unavailable, unknown or administratively down.
 # Only the modem's IPv4 path is relevant for dual stack. Do not require
 # a v6 lease from a v4-only network or judge health via the wired default route.
@@ -73,7 +156,7 @@ rm550_link() {
              .address!="0.0.0.0" and .address!="::" and (.address|startswith("fe80:")|not)) then "up"
         else "lost" end' 2>/dev/null) || return 2
     case "$result" in lost) return 1;; up) ;; *) return 2;; esac
-    # Policy probe loss alone must never interrupt an established modem session.
+    if [ "$family" = ipv4 ] && sios_path_due "$status"; then return 3; fi
     return 0
 }
 
@@ -99,6 +182,7 @@ rm550_nr_measurements() {
 # The native CM handles normal disconnects. Intervene only after persistent
 # failures. Two successive observations guard against transient SIM errors.
 rm550_watch() {
+    local path_losses=0 path_good=0 path_src="" path_stamp=0
     local pid="$1" card="$2" sim token pending="" missing=0 losses=0 healthy=0 rc tick=0 measured=0
     while kill -0 "$pid" 2>/dev/null; do
         sleep 10
@@ -108,9 +192,9 @@ rm550_watch() {
             wwan_hang
             return 0
         fi
-        if rm550_paused; then losses=0; healthy=0; continue; fi
+        if rm550_paused; then path_losses=0; path_good=0; losses=0; healthy=0; continue; fi
         if ! qmodem_port_owned "$modem_config" "$at_port"; then
-            losses=0; missing=0; pending=""
+            path_losses=0; path_good=0; losses=0; missing=0; pending=""
             continue
         fi
         sim=$(rm550_sim "$(cmd_dial_cpin_query "$at_port")")
@@ -120,7 +204,7 @@ rm550_watch() {
         else
             missing=0
         fi
-        if [ "$sim" != ready ]; then losses=0; healthy=0; pending=""; continue; fi
+        if [ "$sim" != ready ]; then path_losses=0; path_good=0; losses=0; healthy=0; pending=""; continue; fi
         tick=$((tick+1))
         if [ -n "$pending" ] || [ $((tick%3)) = 0 ]; then
             token=$(rm550_card)
@@ -132,20 +216,22 @@ rm550_watch() {
                 [ -z "$token" ] || card=$token
             fi
         fi
+        if [ -n "$pending" ]; then path_losses=0; path_good=0; losses=0; continue; fi
         rm550_link
         rc=$?
         case "$rc" in
+            3) break;;
             0) if [ "$measured" = 0 ]; then
                    measured=1
                    rm550_nr_measurements
                fi
                losses=0; healthy=$((healthy+1)); [ "$healthy" -lt 3 ] || rm550_limit=12;;
-            1) healthy=0; losses=$((losses+1))
+            1) path_losses=0; path_good=0; healthy=0; losses=$((losses+1))
                if [ "$losses" -ge "$rm550_limit" ]; then
                    rm550_limit=90
                    break
                fi;;
-            *) healthy=0; losses=0;;
+            *) path_losses=0; path_good=0; healthy=0; losses=0;;
         esac
     done
     rm550_current || return 0

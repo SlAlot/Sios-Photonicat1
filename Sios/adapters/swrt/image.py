@@ -16,6 +16,8 @@ def schedule_acl(text):
     return json.dumps(acl,ensure_ascii=False,indent=2)+'\n'
 
 def patch(root,out,engine):
+    from swrt_inputs import firmware_version
+    version = firmware_version()
     def save(relative,text):
         p=out/relative
         p.parent.mkdir(parents=True,exist_ok=True)
@@ -32,10 +34,10 @@ def patch(root,out,engine):
         run('sh','-n',out/'etc/hotplug.d'/hook)
     run('python3',Path(__file__).resolve().parents[2]/'tools/check-swrt-fetch.py',root)
     change('usr/libexec/swrt-upgrade',upgrade.adapt)
-    change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version='1.1.6',base_commit=json.loads(s)['commit']))+'\n')
+    change('etc/swrt-release.json',lambda s:json.dumps(dict(board=json.loads(s)['board'],repository='SlAlot/Sios-Photonicat1',version=version,base_commit=json.loads(s)['commit']))+'\n')
     change('www/luci-static/resources/view/system/swrt-upgrade.js',lambda s:s.replace('SlAlot/ImmortalWrt_Photonicat1','SlAlot/Sios-Photonicat1').replace('SWRT','Sios'))
-    change('www/luci-static/resources/view/status/include/10_system.js',lambda s:s.replace("(L.isObject(boardinfo.release)?boardinfo.release.description+' / ':'')+(luciversion||'')","'Sios-1.1.6'"))
-    change('etc/openwrt_release',lambda s:re.sub(r"(?m)^DISTRIB_DESCRIPTION=.*$", "DISTRIB_DESCRIPTION='Sios-1.1.6'",s))
+    change('www/luci-static/resources/view/status/include/10_system.js',lambda s:s.replace("(L.isObject(boardinfo.release)?boardinfo.release.description+' / ':'')+(luciversion||'')",f"'Sios-{version}'"))
+    change('etc/openwrt_release',lambda s:re.sub(r"(?m)^DISTRIB_DESCRIPTION=.*$", f"DISTRIB_DESCRIPTION='Sios-{version}'",s))
     run('sh','-n',out/'usr/libexec/swrt-upgrade')
     f='usr/share/qmodem/modem_support.json'
     models=json.loads((root/f).read_text())

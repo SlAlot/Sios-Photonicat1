@@ -144,6 +144,8 @@ def recovery(s):
     rm550_managed=0
     if [ "$(printf '%s' "$rm550_model" | tr A-Z a-z)" = rm550v-gl ]; then
         rm550_managed=1
+    fi
+    if [ "$manufacturer" = quectel ]; then
         # at_get_slot dispatches on vendor, not manufacturer. Use the shared
         # transport on the first slot query too.
         vendor=quectel
@@ -151,7 +153,9 @@ def recovery(s):
     fi
     update_sim_slot
 ''')
-    s=once(s,'    get_sim_status "$cpin"', '''    if [ "$rm550_managed" = 1 ]; then
+    s=once(s,'    get_sim_status "$cpin"', '''    # generic.sh uses *READY*, which also matches NOT READY.
+    case "$cpin" in *"NOT READY"*) return 0;; esac
+    if [ "$rm550_managed" = 1 ]; then
         [ "$(rm550_sim "$cpin")" = ready ] || return 0
         case "$driver" in ""|unknown) return 0;; esac
     fi
@@ -161,14 +165,18 @@ def recovery(s):
         fi
         cmd_dial_cfun_enable "$at_port"''')
     s=once(s,'    flock -n 7 || return 1\n    update_config', '''    flock -n 7 || return 1
-    local rm550_limit=12 rm550_managed=0 result
+    local rm550_limit=12 rm550_managed=0 path_limit=12 result
     while :; do
         dial_once
         result=$?
-        [ "$result" = 75 ] && [ "$rm550_managed" = 1 ] || return "$result"
-        rm550_allowed || return 0
+        case "$result" in
+            75) [ "$rm550_managed" = 1 ] && rm550_allowed || return 0;;
+            76) sios_cm_allowed || return 0;;
+            *) return "$result";;
+        esac
         sleep 5
-        rm550_allowed || return 0
+        if [ "$result" = 76 ]; then sios_cm_allowed || return 0
+        else rm550_allowed || return 0; fi
         m_debug "rechecking SIM, driver and data interface before retry"
     done
 }
@@ -215,8 +223,13 @@ dial_once(){
     s=once(s,'        wait "$cm_pid"', '''        if [ "$rm550_managed" = 1 ]; then
             rm550_watch "$cm_pid" "$rm550_card_before"
             return $?
-        fi
-        wait "$cm_pid"''')
+        elif [ "$bridge_enabled" != 1 ] && [ "$pdp_type" != ipv6 ] &&
+            [ -x /usr/bin/quectel-CM-M ] && [ -x /etc/init.d/sios-multiwan ]; then
+            sios_cm_watch "$cm_pid"
+            [ "$?" != 75 ] || return 76
+        else
+            wait "$cm_pid"
+        fi''')
     return s
 
 def skip_external_events(script):

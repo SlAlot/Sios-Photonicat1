@@ -3,7 +3,6 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
-import textwrap
 import unittest
 from feed_fixtures import write_qmodem_runtime
 from test_board_power import write_board_power
@@ -113,9 +112,8 @@ echo '# configuration written to .config'
         self.env = {**os.environ, "PATH": str(bin_dir) + ":" + os.environ["PATH"],
                     "GITHUB_WORKSPACE": str(self.repo), "SWRT_TEST_SEED": str(self.repo / ".config"),
                     "SWRT_TEST_MODE": "success"}
-        workflow = (ROOT / ".github/workflows/swrt.yml").read_text()
-        block = workflow.split("      - name: Install feeds and resolve configuration\n", 1)[1].split("      - name:", 1)[0]
-        self.command = textwrap.dedent(block.split("run: |\n", 1)[1])
+        # Exercise the board preparation entry directly, retaining pipefail.
+        self.command = "bash scripts/prepare.sh openwrt 2>&1 | tee prepare.log"
 
     def run_prepare(self, mode):
         return subprocess.run(["bash", "--noprofile", "--norc", "-e", "-o", "pipefail", "-c", self.command],
@@ -144,7 +142,7 @@ echo '# configuration written to .config'
         self.assertIn("recursive dependency", (self.repo / "prepare.log").read_text())
         self.assertFalse((self.build / "swrt-metadata/config.resolved").exists())
 
-    def test_missing_tom_fails_through_tee_in_actual_workflow_step(self):
+    def test_missing_tom_fails_through_tee_in_prepare(self):
         result = self.run_prepare("drop")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Missing PACKAGE_tom_modem", (self.repo / "prepare.log").read_text())

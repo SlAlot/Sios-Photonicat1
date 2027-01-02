@@ -253,7 +253,57 @@ fn route(link: &Link) -> Result<()> {
     Ok(())
 }
 
-fn probe(link: &Link) -> (&'static str, bool) {
+// TCP handshake only, no HTTP, DNS or proxy settings. The socket must use
+// the same device and routing mark as this interface's ICMP checks.
+// A local error (including a missing rule or unsupported option) is unknown.
+fn tcp_check(link: &Link, dst: Ipv4Addr) -> Option<bool> {
+    use std::os::fd::{FromRawFd, OwnedFd};
+    let device = std::ffi::CString::new(link.device.as_bytes()).ok()?;
+    let mark = MARKS[link.index];
+    let remote = libc::sockaddr_in {
+        sin_family: libc::AF_INET as _,
+        sin_port: 443u16.to_be(),
+        sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes(dst.octets()) },
+        sin_zero: [0; 8],
+    };
+    // SAFETY: fd is owned until scope exit. Option buffers and sockaddr
+    // remain live throughout each syscall and use their actual byte sizes.
+    unsafe {
+        let fd = libc::socket(libc::AF_INET, libc::SOCK_STREAM | libc::SOCK_CLOEXEC, 0);
+        if fd < 0 { return None; }
+        let _owned = OwnedFd::from_raw_fd(fd);
+        let timeout = libc::timeval { tv_sec: 1, tv_usec: 0 };
+        if libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_BINDTODEVICE,
+            device.as_ptr().cast(), device.as_bytes_with_nul().len() as _) != 0
+            || libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_MARK,
+                (&mark as *const u32).cast(), std::mem::size_of_val(&mark) as _) != 0
+            || libc::setsockopt(fd, libc::SOL_SOCKET, libc::SO_SNDTIMEO,
+                (&timeout as *const libc::timeval).cast(), std::mem::size_of_val(&timeout) as _) != 0
+        { return None; }
+        if libc::connect(fd, (&remote as *const libc::sockaddr_in).cast(),
+            std::mem::size_of_val(&remote) as _) == 0 { return Some(true); }
+        match std::io::Error::last_os_error().raw_os_error()? {
+            libc::EINPROGRESS | libc::ETIMEDOUT => Some(false),
+            _ => None,
+        }
+    }
+}
+
+// Result: displayed target, usable path, confirmed timeout on all probes.
+fn verify_cell(icmp_timeouts: bool, mut check: impl FnMut(Ipv4Addr) -> Option<bool>) -> (&'static str, bool, bool) {
+    let mut failed = icmp_timeouts;
+    for (target, ip) in [("119.29.29.29", [119,29,29,29]), ("1.0.0.1", [1,0,0,1])] {
+        match check(Ipv4Addr::from(ip)) {
+            Some(true) => return (target, true, false),
+            Some(false) => (),
+            None => failed = false,
+        }
+    }
+    ("223.5.5.5", false, failed)
+}
+
+fn probe(link: &Link) -> (&'static str, bool, bool) {
+    let mut timeouts = true;
     let mark = MARKS[link.index].to_string();
     for target in ["223.5.5.5", "1.1.1.1"] {
         let args = [
@@ -270,17 +320,22 @@ fn probe(link: &Link) -> (&'static str, bool) {
             &link.device,
             target,
         ];
-        if Command::new("/usr/bin/ping")
+        match Command::new("/usr/bin/ping")
             .args(args)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
-            .is_ok_and(|s| s.success())
+            .ok().and_then(|s| s.code())
         {
-            return (target, true);
+            Some(0) => return (target, true, false),
+            Some(1) => (),
+            _ => timeouts = false,
         }
     }
-    ("223.5.5.5", false)
+    if link.index == 1 {
+        return verify_cell(timeouts, |ip| tcp_check(link, ip));
+    }
+    ("223.5.5.5", false, false)
 }
 
 fn cidr(s: &str) -> bool {
@@ -382,6 +437,7 @@ struct Health {
     identity: Option<Link>,
     online: bool,
     streak: u8,
+    timeout_since: Option<u64>,
 }
 impl Health {
     fn observe(&mut self, link: &Link, success: bool) -> bool {
@@ -390,6 +446,7 @@ impl Health {
                 identity: Some(link.clone()),
                 online: success,
                 streak: 0,
+                timeout_since: None,
             };
         } else if success == self.online {
             self.streak = 0;
@@ -466,7 +523,7 @@ fn tick(previous: &mut String, health: &mut [Health; 4]) -> Result<()> {
             .map(|l| (l.index, scope.spawn(|| probe(l))))
             .collect::<Vec<_>>()
             .into_iter()
-            .map(|(i, worker)| (i, worker.join().unwrap_or(("223.5.5.5", false))))
+            .map(|(i, worker)| (i, worker.join().unwrap_or(("223.5.5.5", false, false))))
             .collect::<std::collections::BTreeMap<_, _>>()
     });
     let alive: Vec<_> = links
@@ -474,7 +531,7 @@ fn tick(previous: &mut String, health: &mut [Health; 4]) -> Result<()> {
         .filter(|l| {
             results
                 .get(&l.index)
-                .is_some_and(|(_, up)| health[l.index].observe(l, *up))
+                .is_some_and(|(_, up, _)| health[l.index].observe(l, *up))
         })
         .cloned()
         .collect();
@@ -502,7 +559,10 @@ fn tick(previous: &mut String, health: &mut [Health; 4]) -> Result<()> {
             continue;
         }
         let online = alive.iter().any(|l| l.index == index);
-        let (target, success) = results.get(&index).copied().unwrap_or(("223.5.5.5", false));
+        let (target, success, timeout) = results.get(&index).copied().unwrap_or(("223.5.5.5", false, false));
+        if !timeout {
+            health[index].timeout_since = None;
+        }
         let reason = if !links.iter().any(|l| l.index == index) { "no_link" }
             else if !results.contains_key(&index) { "no_route" }
             else if !success && online { "debouncing" }
@@ -511,6 +571,18 @@ fn tick(previous: &mut String, health: &mut [Health; 4]) -> Result<()> {
             else if bypass { "single_link" }
             else if selected.contains(&index) { "selected" } else { "standby" };
         status["interfaces"][*iface] = json!({"reason":reason,"up":links.iter().any(|l| l.index == index),"status":if online {"online"} else {"offline"},"track_ip":[{"address":target,"status":if success {"up"} else {"down"}}]});
+        // The dialer only consumes samples from the current cellular path.
+        if index == 1 && let Some(link) = ready.iter().find(|l| l.index == index)
+            && let Some(stamp) = fs::read_to_string("/proc/uptime").ok()
+                .and_then(|s| s.split('.').next()?.parse::<u64>().ok()) {
+            if timeout {
+                health[index].timeout_since.get_or_insert(stamp);
+            }
+            status["interfaces"][*iface]["cell_probe"] = json!({
+                "device":link.device, "source":link.source, "stamp":stamp,
+                "timeout":timeout, "success":success, "since":health[index].timeout_since
+            });
+        }
     }
     let count = selected.len();
     let allocations: Vec<_> = selected.iter().enumerate().map(|(i, &index)| {
@@ -518,8 +590,13 @@ fn tick(previous: &mut String, health: &mut [Health; 4]) -> Result<()> {
     }).collect();
     status["policies"]["ipv4"][policy] = json!(allocations);
     let temp = format!("{STATUS}.new");
-    fs::write(&temp, status.to_string())
-        .and_then(|()| fs::rename(temp, STATUS))
+    // Never follow a pre-existing path in the shared temporary directory.
+    use std::os::unix::fs::OpenOptionsExt;
+    let _ = fs::remove_file(&temp);
+    let mut output = fs::OpenOptions::new().create_new(true).write(true).mode(0o600)
+        .open(&temp).map_err(|_| unavailable())?;
+    output.write_all(status.to_string().as_bytes())
+        .and_then(|()| fs::rename(&temp, STATUS))
         .map_err(|_| unavailable())
 }
 
@@ -576,6 +653,16 @@ pub(crate) fn stop() -> Result<Value> {
 #[cfg(test)]
 mod policy_tests {
     use super::*;
+
+    #[test]
+    fn cellular_outage_requires_every_probe_to_time_out() {
+        assert_eq!(verify_cell(true, |_| Some(false)), ("223.5.5.5", false, true));
+        assert!(!verify_cell(false, |_| Some(false)).2);
+        assert!(!verify_cell(true, |_| None).2);
+        let mut replies = [None, Some(false)].into_iter();
+        assert!(!verify_cell(true, |_| replies.next().unwrap()).2);
+        assert_eq!(verify_cell(true, |ip| Some(ip.octets()[0] == 1)), ("1.0.0.1", true, false));
+    }
 
     #[test]
     fn weak_signal_and_replacement() {
@@ -667,6 +754,16 @@ mod policy_tests {
         );
         let ip = |args: &str| run("ip", &args.split_whitespace().collect::<Vec<_>>()).unwrap();
         assert_eq!(ip("-o link show").lines().count(), 1);
+        ip("link set lo up");
+        let mut test_link = Link {
+            index: 1, device: "lo".into(), source: Ipv4Addr::LOCALHOST, gateway: None,
+        };
+        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST,443)).unwrap();
+        assert_eq!(tcp_check(&test_link, Ipv4Addr::LOCALHOST), Some(true));
+        drop(listener);
+        assert_eq!(tcp_check(&test_link, Ipv4Addr::LOCALHOST), None);
+        test_link.device = "missing0".into();
+        assert_eq!(tcp_check(&test_link, Ipv4Addr::LOCALHOST), None);
         for dev in ["local0", "home0", "wan0", "wan1", "wan2", "wan3"] {
             ip(&format!("link add {dev} type dummy"));
             ip(&format!("link set {dev} up"));

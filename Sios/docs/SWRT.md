@@ -94,6 +94,13 @@ Windows 的 Python 同样需要 Playwright。最终应分别看到 `Verified off
 * USB 仅提供主机、外设、硬盘保活和外接网卡上联。内置 QModem 总线不参与。信令解析未接入。
 * 关闭电池功能见 [电池可选接口](DEVICE-PORT.md#电池可选接口)。Sios 版本、底包版本、wlmb-server 和事务引擎各自独立版本管理。
 
+### 蜂窝出口恢复
+
+* 由原生多线服务按蜂窝网卡和路由标记探测 IPv4。两个 ICMP 目标均失败才复核 TCP（119.29.29.29 和 1.0.0.1 的 443 端口，仅连接）。任一成功即有连通证据。只有四项都超时才累计失联。工具错误、缺少路由、拒绝连接和旧状态不作为重拨依据。
+* QModem 的 CM 循环每约 10 秒核对 netifd 和 /tmp/sios-multiwan.json 的 interfaces[接口名].cell_probe。只接受同网卡、同源地址、15 秒内的新样本。持续离线 12 次后再次确认实例、端口、拨号开关和暂停状态，由原拨号进程重建数据连接。持续故障时阈值升至 90 次，连续成功 3 次后恢复为 12。不要另起守护程序、切换 APN 或重置 USB。
+* 仅用于受监测的 CM 路由模式 IPv4。IPv6 单栈、桥接、单纯 DNS 故障及 AT 专用拨号不由该判断处理。若上游持续屏蔽全部目标，仍可能误判。用 tools/check-swrt-recovery.py 在隔离 ARM64 根目录复测。真机需另行授权，保留可用 WAN，分别验证蜂窝单独失联、短时丢包、停拨和恢复，并检查 QModem 实例唯一、蜂窝出口回读、备份回切和聚合新连接。
+* 回退时一并恢复上版多线引擎与拨号脚本，保留原 QModem 配置。旧状态没有 cell_probe 时不触发此恢复。
+
 ## USB 主机模式
 
 外口固定主机。通过 hardware_status 读取，usb_tether 设置上联，hardware_save 仅允许受支持的分区。禁止通过 USB-A 直连另一台主机。
@@ -124,6 +131,8 @@ USB 上联使用 web/hardware.js 的工作模式、线路策略和上联协议�
 | 本地系统升级 | ota_status | 固件上传 CGI、ota 的 discard 和 install | 验证 ota 和 ota_status，检查机型、当前文件系统、SHA256、平台验证结果，安装前再次校验 | 通过 fwtool 与文件系统类型检查，模拟平台拒绝、接受和清理。未执行安装。暂存可移除，刷写后按整机回退 |
 
 ## 构建与验证
+
+系统标识、LuCI 固件版本和默认产物名统一从 Cargo.toml 的 package.version 读取。可通过 SWRT_BASE_DIR 指定包含两种 SWRT 基础镜像的绝对目录，仍须通过来源与哈希核验。
 
 光影猫的 [设备声明](../adapters/swrt/device.json) 将 USB 限制在 `uplink`。使用 `python3 tools/verify-port.py aarch64-unknown-linux-musl 新目录 --swrt --ui` 验证暂存包和模拟页面。此步骤不生成 OTA。
 
