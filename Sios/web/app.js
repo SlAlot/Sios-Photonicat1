@@ -27,7 +27,7 @@ import { reconnect } from './recovery.js';
 import {configuration} from './configuration.js';
 import {clearOperationNotices,operationNotice} from './operation-notice.js';
 import {routerPages} from './router-pages.js';
-import {smsPage} from './sms.js?v=1.1.6.14';
+import {smsPage} from './sms.js?v=1.1.7';
 import {enhanceControls,closePicker} from './controls.js';
 import {directorySearch} from './settings-search.js';
 import {devicePages} from './devices.js';

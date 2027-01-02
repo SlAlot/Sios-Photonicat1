@@ -1,4 +1,4 @@
-# Sios 1.1.6 · 光影猫一代
+# Sios 1.1.7 · 光影猫一代
 
 没有现成机型实现时先走 [从原厂源码接入](FIRST-PORT.md)。隔离已有机型代码，单独记录已接通的链路和未验证项。
 
@@ -179,7 +179,7 @@ bash tools/swrt-platform/build.sh "$SWRT_FIRMWARE" "$ARCHIVES" "$SWRT_PLATFORM"
 python3 tools/check-swrt-inputs.py
 # 仅在任务包含整机打包时执行
 bash tools/build-swrt.sh
-(cd out && sha256sum -c "Sios-1.1.6-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
+(cd out && sha256sum -c "Sios-1.1.7-Photonicat1-$SWRT_FS-sysupgrade.img.gz.sha256")
 ```
 
 记录脚本输出的 Build directory 为 WORK，供上面的 CM 测试使用。输入检查不能证明离线缓存完整或平台兼容。缺少外部材料时交付已完成的离线结果，列出未验证的整机步骤，不复用个人目录中的旧产物。

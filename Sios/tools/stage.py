@@ -102,6 +102,13 @@ modules.mkdir()
 for asset in assets:
     if asset.suffix=='.js':
         os.link(asset,modules/asset.name)
+if args.swrt:
+    import sys
+    sys.path.insert(0,str(root/'adapters/swrt'))
+    from swrt_inputs import firmware_version
+    text,count=re.subn(r'(?<=src="\./app\.js\?v=)[^"]+',firmware_version(),text)
+    if count!=1:
+        raise ValueError('Missing unique app build version')
 assert text.count('src="./app.js?')==1
 text=text.replace('src="./app.js?',f'src="./{modules.name}/app.js?')
 text=re.sub(r'(href="\./[\w.-]+\.css)(?:\?[^"]*)?"',rf'\1?rev={revision}"',text)

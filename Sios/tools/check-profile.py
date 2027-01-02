@@ -43,6 +43,11 @@ revision=digest.hexdigest()[:20]
 folder='modules-'+revision
 if page.count(f'src="./{folder}/app.js?')!=1:
     sys.exit('Missing versioned module entry')
+if features:
+    sys.path.insert(0,str(root/'adapters/swrt'))
+    from swrt_inputs import firmware_version
+    if page.count(f'src="./{folder}/app.js?v={firmware_version()}"')!=1:
+        sys.exit('Sios UI build version differs from firmware version')
 styles = re.findall(r'href="\./([\w.-]+\.css)([^"]*)"', page)
 if not styles or any(query != "?rev=" + revision or not (root / "web" / name).is_file()
                      for name, query in styles):
