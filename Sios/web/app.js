@@ -951,6 +951,16 @@ function overview(data,details,route = routeInfo('overview')) {
   return screen;
 }
 
+function configurablePort(data,port) {
+  const uplink=data.uplink;
+  const name=uplink?.wan_device || 'wan';
+  if(port && port.name!==name)return false;
+  if(Object.hasOwn(portModes,uplink?.port_mode))return true;
+  const ports=data.lan?.ports;
+  const physical=port || (Array.isArray(ports) && ports.find(item=>item?.name===name));
+  return /wan\s*\/\s*lan/i.test(physical?.label || '');
+}
+
 function connectionOverview(data,model,radio) {
   if(data.wan?.access_point){
     const attached=data.lan?.ports?.find(port=>port.name==='wan')?.carrier;
@@ -969,7 +979,7 @@ function connectionOverview(data,model,radio) {
         el('small',{},isDefaultRoute?status.families.join(' / ')+' 默认出口':status.health)),icon('chevron-right'));
   };
   return el('section',{class:'connection-strip','aria-label':'连接状态'},
-    model.wired.visible?row('wired','有线 WAN','ethernet-port','#internet/wired',data.wan?.protocol==='pppoe'?'宽带拨号':'以太网连接'):null,
+    model.wired.visible?row('wired',configurablePort(data)?'可配置网口':'有线 WAN','ethernet-port','#internet/wired',data.wan?.protocol==='pppoe'?'宽带拨号':'以太网连接'):null,
     model.cellular.visible?row('cellular','蜂窝网络','cellular','#internet/cellular',[radio.operator,networkLabel(data.radio,radio) || radio.tech].filter(Boolean).join(' · ')):null,
     !model.wired.visible&&!model.cellular.visible?hint('暂未读到可用连接，进入上网页查看。'):null);
 }
@@ -1832,7 +1842,7 @@ function physicalPortReadings(data) {
   const ports = Array.isArray(data?.lan?.ports) ? data.lan.ports : [];
   return el('div',{class:'port-readings'},ports.length ? el('div',{class:'port-grid'},ports.map(port=>{
     const active = port.carrier;
-    const shared = (port.name === 'wan'||port.name===data.uplink?.wan_device) && (data.uplink?.port_mode || /wan\s*\/\s*lan/i.test(port.label || ''));
+    const shared = configurablePort(data,port);
     const configured = data.uplink?.port_mode;
     const role = data.uplink?.role;
     const title = shared ? '可配置网口' : port.label || port.name;

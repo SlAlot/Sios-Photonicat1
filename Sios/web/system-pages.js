@@ -103,10 +103,18 @@ function deviceIdentity(data) {
   return cardNode;
 }
 
+function modemInfo(radio) {
+  const model=typeof radio?.model==='string'?radio.model.trim():'';
+  if(!model || /^(unknown|null|undefined|n\/a|[-—]+)$/i.test(model))return [];
+  const label=/^[a-z0-9._-]+$/i.test(model)?model.toUpperCase():model;
+  return [['模组型号',radio.stale?label+'（上次读取）':label]];
+}
+
 function system(data,details,route) {
   const percent = value => Number.isFinite(value) && !data?.system?.stale ? Math.round(value)+'%' : '—';
   if (route.id === 'system/about') return settingsPage(
-    card('设备信息',statusList([['型号',data?.board?.model || '—'],['主机名',data?.board?.hostname || '—'],
+    card('设备信息',statusList([['型号',data?.board?.model || '—'],...modemInfo(data?.radio),
+      ['主机名',data?.board?.hostname || '—'],
       ['系统',data?.firmware_version || data?.board?.release?.description || '—'],['内核',data?.board?.kernel || '—'],
       ['Sios 版本',data?.version || '—'],['Sios 构建版本',build()],
       ['Sios-QQ交流群','1065992044'],['作者','SlAlot'],['作者邮箱',el('a',{href:'mailto:737646318@qq.com',class:'about-email'},'737646318@qq.com')]]),communityLinks()),

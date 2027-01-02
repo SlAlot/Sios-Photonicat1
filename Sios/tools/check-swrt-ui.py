@@ -47,6 +47,7 @@ def check(browser,width,readonly):
             data['hardware_status']=dict(ok=True,power=power,usb=dict(mode='storage',revision='rev9',output=width==1440),devices=[dict(name='USB SSD',speed=5000)],disk=dict(
                 enabled=False,running=False,selected=[],interval=60,usb_awake=True,revision='f'*64,
                 devices=[dict(id='serial-'+'c'*64,model='Portable SSD',name='sda',bytes=120000000000)]))
+            data['overview']['radio']['model']=None if readonly else 'rm550v-gl'
             data['overview'].update(power=power,config_revision='r1',uplink=dict(carrier=False,wan_device='enA',port_mode='wan',role='wan',adaptive_available=True))
             data['wired'].update(fixed_wan_required=False,editable=True,config_revision='r1',uplink=dict(wan_device='enA',lan_device='enB',port_mode='wan',adaptive_available=True,carrier=True,lan_carrier=False))
             data['overview']['system']['traffic']=dict(todayBytes=3072,todayDownBytes=2048,todayUpBytes=1024,monthBytes=8192,monthDownBytes=8192,monthUpBytes=0)
@@ -83,6 +84,7 @@ def check(browser,width,readonly):
                 if(!node.hidden)throw Error('stale power');
                 node.refresh({percent:86,external:true},false);
             }""")
+            assert page.locator('.connection-strip [data-reading-key=wired] .connection-name').inner_text()=='可配置网口'
             page.locator('.connection-strip').get_by_text('未接网线',exact=True).wait_for()
             assert page.locator('.usage-direction span:last-child').all_text_contents()==['2 KB','1 KB','8 KB','0 B'],page.locator('.usage-direction').all_text_contents()
             summary=page.locator('.signal-summary').inner_text()
@@ -144,6 +146,9 @@ def check(browser,width,readonly):
                 assert page.evaluate('document.documentElement.scrollWidth <= innerWidth+1'),path
                 if path=='system/plugins':assert page.get_by_text('PassWall',exact=True).is_visible()
                 if path=='system/debug':assert page.locator('select[name=country]').count()==2
+                if path=='system/about':
+                    models=page.locator('dt:text-is("模组型号") + dd')
+                    assert models.all_text_contents()==([] if readonly else ['RM550V-GL'])
                 if path in ('system','system/about'):
                     for label in ('设备灯光','系统按键','设备标识'):
                         assert not page.get_by_text(label,exact=True).count()
